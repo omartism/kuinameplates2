@@ -200,16 +200,24 @@ kui.print = function(...)
     print(GetTime()..': '..(msg or 'nil'))
 end
 kui.GetClassColour = function(class, str)
+    if issecretvalue and issecretvalue(class) then
+        if str == 2 then return 1, 1, 1 elseif str then return "ffffff" else return { r = 1, g = 1, b = 1 } end
+    end
     if not class then
         class = select(2, UnitClass('player'))
     elseif not (RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]) then
         -- assume class is a unit
         class = select(2, UnitClass(class))
     end
+    if issecretvalue and issecretvalue(class) then
+        if str == 2 then return 1, 1, 1 elseif str then return "ffffff" else return { r = 1, g = 1, b = 1 } end
+    end
 
     local ctbl
     if CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[class] then
         ctbl = CUSTOM_CLASS_COLORS[class]
+    elseif C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(class) then
+        ctbl = C_ClassColor.GetClassColor(class)
     elseif RAID_CLASS_COLORS and RAID_CLASS_COLORS[class] then
         ctbl = RAID_CLASS_COLORS[class]
     end
@@ -291,9 +299,10 @@ kui.UnitLevel = function(unit, long, real)
     end
 
     local classification = UnitClassification(unit)
+    local is_secret_class = issecretvalue and issecretvalue(classification)
     local diff = GetQuestDifficultyColor(level <= 0 and 999 or level)
 
-    if ct[classification] then
+    if not is_secret_class and ct[classification] then
         classification = long and ct[classification][2] or ct[classification][1]
     else
         classification = ''
@@ -413,6 +422,18 @@ do
         else
             return 1
         end
+    end
+    kui.utf8len = function(str)
+        if not str then return 0 end
+        local len = 0
+        local idx = 1
+        local str_len = #str
+        while idx <= str_len do
+            local char = string.byte(str, idx)
+            idx = idx + chsize(char)
+            len = len + 1
+        end
+        return len
     end
     kui.utf8sub = function(str, startChar, numChars)
         numChars = numChars or #str

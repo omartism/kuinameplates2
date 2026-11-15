@@ -64,20 +64,20 @@ function addon:Frames()
 end
 function addon:GetNameplateForUnit(unit)
     -- return nameplate.kui for unit if it exists
-    assert(unit)
-    local f = C_NamePlate.GetNamePlateForUnit(unit)
-    if f and f.kui then return f.kui end
+    if not unit then return end
+    local ok, f = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if ok and f and f.kui then return f.kui end
 end
 function addon:GetActiveNameplateForUnit(unit)
     -- return nameplate.kui for unit, if extant, visible and maybe functional
-    assert(unit)
+    if not unit then return end
     local f = self:GetNameplateForUnit(unit)
     if f and f.unit and f:IsShown() then return f end
 end
 function addon:GetNameplateForGuid(guid)
-    assert(guid)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     for _,f in self:Frames() do
-        if f.unit and f.guid == guid and f:IsShown() then
+        if f.unit and f.guid and not (issecretvalue and issecretvalue(f.guid)) and f.guid == guid and f:IsShown() then
             return f
         end
     end
@@ -91,9 +91,9 @@ function addon:NAME_PLATE_CREATED(frame)
     end
 end
 function addon:NAME_PLATE_UNIT_ADDED(unit)
-    if UnitIsUnit(unit, 'softinteract') then return end
-    local f = C_NamePlate.GetNamePlateForUnit(unit)
-    if not f or not f.kui then return end
+    if not unit or unit == 'softinteract' then return end
+    local ok, f = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+    if not ok or not f or not f.kui then return end
 
     if addon.debug_units then
         self:print('unit |cff88ff88added|r: '..unit..' ('..UnitName(unit)..')')
@@ -141,7 +141,7 @@ function addon:UI_SCALE_CHANGED()
     if self.IGNORE_UISCALE then
         -- set 1:1 scale from screen width
         local screen_size = {GetPhysicalScreenSize()}
-        if screen_size and screen_size[2] then
+        if screen_size and screen_size[2] and screen_size[2] > 0 then
             self.uiscale = 768 / screen_size[2]
         end
     else

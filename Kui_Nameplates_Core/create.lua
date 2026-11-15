@@ -45,6 +45,7 @@ local FRAME_WIDTH,FRAME_HEIGHT,FRAME_WIDTH_MINUS,FRAME_HEIGHT_MINUS,
       HEALTH_TEXT_FRIEND_DMG,HEALTH_TEXT_HOSTILE_MAX,HEALTH_TEXT_HOSTILE_DMG,
       HIDE_NAMES,FRAME_VERTICAL_OFFSET,
       MOUSEOVER_HIGHLIGHT,HIGHLIGHT_OPACITY,LEVEL_TEXT,LEVEL_NAMEONLY,
+      HEALTH_TEXT_NAMEONLY,
       HEALTH_TEXT_PERCENT_SYMBOL,FRAME_TARGET_SIZE,
       FRAME_MINUS_SIZE,BAR_SPARK
 local FADE_UNTRACKED,FADE_AVOID_NAMEONLY,FADE_AVOID_MOUSEOVER,
@@ -224,6 +225,7 @@ do
 
         LEVEL_TEXT = core.profile.level_text
         LEVEL_NAMEONLY = core.profile.level_nameonly
+        HEALTH_TEXT_NAMEONLY = core.profile.health_text_nameonly
 
         FRAME_GLOW_SIZE = core:Scale(core.profile.frame_glow_size_shadow)
         FRAME_GLOW_THREAT = core.profile.frame_glow_threat
@@ -706,11 +708,17 @@ do
 
     local function UpdateNameText(f)
         if f.IN_NAMEONLY then
-            if TITLE_TEXT_PLAYERS then
-                -- override name with title
-                f.state.name = UnitPVPName(f.unit) or UnitName(f.unit)
-                f.NameText:SetText(f.state.name)
+            if TITLE_TEXT_PLAYERS and UnitIsPlayer(f.unit) then
+                local pvp_name = UnitPVPName(f.unit)
+                if pvp_name and pvp_name ~= '' then
+                    f.state.name = pvp_name
+                else
+                    f.state.name = UnitName(f.unit) or ''
+                end
+            else
+                f.state.name = UnitName(f.unit) or ''
             end
+            f.NameText:SetText(f.state.name)
 
             f.NameText:Show()
             SetNameTextColour(f)
@@ -787,7 +795,7 @@ end
 -- health text #################################################################
 do
     local function HealthDisplay_Percent(s)
-        if not s.health_per or (issecretvalue and issecretvalue(s.health_per)) then return '' end
+        if (issecretvalue and issecretvalue(s.health_per)) or not s.health_per or s.health_per <= 0 then return '' end
         if s.health_per < 1 then
             return format('%.1f',s.health_per)..HEALTH_TEXT_PERCENT_SYMBOL
         else
@@ -796,19 +804,25 @@ do
     end
     local health_display_funcs = {
         function() return '' end,
-        function(s) return kui.num(s.health_cur) or '' end,
-        function(s) return kui.num(s.health_max) or '' end,
+        function(s) return kui.num(s.health_cur) or ((issecretvalue and issecretvalue(s.health_cur)) and s.health_cur) or '' end,
+        function(s) return kui.num(s.health_max) or ((issecretvalue and issecretvalue(s.health_max)) and s.health_max) or '' end,
         HealthDisplay_Percent,
         function(s)
             local d = kui.num(s.health_deficit)
             return d and ('-'..d) or ''
         end,
         function(s)
+            if issecretvalue and issecretvalue(s.health_cur) then
+                return s.health_cur
+            end
             local c = kui.num(s.health_cur)
             local p = HealthDisplay_Percent(s)
             return (c and p ~= '' and (c..'  '..p)) or c or p or ''
         end,
         function(s)
+            if issecretvalue and issecretvalue(s.health_cur) then
+                return s.health_cur
+            end
             local c = kui.num(s.health_cur)
             local d = kui.num(s.health_deficit)
             if c and d then
@@ -819,14 +833,42 @@ do
         end,
     }
     local function GetHealthDisplay(f,key)
+        local s = f.state
+        local is_secret = issecretvalue and (issecretvalue(s.health_cur) or issecretvalue(s.health_max))
+        if is_secret then
+            if key == 1 then
+                return ''
+            elseif key == 3 then
+                return s.health_max or ''
+            elseif key == 4 and UnitHealthPercent then
+                local ok, hp = pcall(UnitHealthPercent, f.unit)
+                if ok and hp then
+                    if not (issecretvalue and issecretvalue(hp)) and type(hp) == 'number' then
+                        if hp < 1 then
+                            return format('%.1f',hp)..HEALTH_TEXT_PERCENT_SYMBOL
+                        else
+                            return format('%.f',hp)..HEALTH_TEXT_PERCENT_SYMBOL
+                        end
+                    end
+                    return hp
+                end
+                return s.health_cur or ''
+            else
+                return s.health_cur or ''
+            end
+        end
+
         return type(key) == 'number' and
             health_display_funcs[key] and
-            health_display_funcs[key](f.state) or
+            health_display_funcs[key](s) or
             ''
     end
 
     local function UpdateHealthText(f)
-        if f.IN_NAMEONLY then return end
+        if f.IN_NAMEONLY and not HEALTH_TEXT_NAMEONLY then
+            f.HealthText:Hide()
+            return
+        end
         if not SHOW_HEALTH_TEXT or f.state.minus or f.state.personal then
             f.HealthText:Hide()
         else
@@ -846,13 +888,23 @@ do
                 end
             end
 
-            f.HealthText:SetText(disp)
+            f.HealthText:SetText(disp or '')
             f.HealthText:ClearAllPoints()
 
-            if f.state.no_name then
-                f.HealthText:SetPoint('RIGHT',-2,0)
+            if f.IN_NAMEONLY then
+                f.HealthText:SetParent(f)
+                if f.GuildText and f.GuildText:IsShown() then
+                    f.HealthText:SetPoint('TOP',f.GuildText,'BOTTOM',0,-2)
+                else
+                    f.HealthText:SetPoint('TOP',f.NameText,'BOTTOM',0,-2)
+                end
             else
-                f.HealthText:SetPoint('BOTTOMRIGHT',-2,BOT_VERTICAL_OFFSET)
+                f.HealthText:SetParent(f.HealthBar)
+                if f.state.no_name then
+                    f.HealthText:SetPoint('RIGHT',-2,0)
+                else
+                    f.HealthText:SetPoint('BOTTOMRIGHT',-2,BOT_VERTICAL_OFFSET)
+                end
             end
 
             f.HealthText:Show()
@@ -1080,6 +1132,11 @@ do
 
         if CASTBAR_ANIMATE then
             f.CastBar.AnimGroup:Stop()
+        end
+
+        f.CastBar:SetAlpha(1)
+        if f.CastBar.highlight then
+            f.CastBar.highlight:Hide()
         end
 
         if f.cast_state.interruptible then
@@ -1481,11 +1538,14 @@ do
             return
         end
 
-        if f.state.classification == 'worldboss' then
+        local c = f.state.classification
+        if issecretvalue and issecretvalue(c) then c = nil end
+
+        if c == 'worldboss' then
             f.StateIcon:SetTexCoord(unpack(BOSS))
             f.StateIcon:SetVertexColor(1,1,1)
             f.StateIcon:Show()
-        elseif f.state.classification == 'rare' or f.state.classification == 'rareelite' then
+        elseif c == 'rare' or c == 'rareelite' then
             f.StateIcon:SetTexCoord(unpack(RARE))
             f.StateIcon:SetVertexColor(1,.8,.2)
             f.StateIcon:Show()
@@ -1585,26 +1645,29 @@ do
 
         -- update position
         self:ClearAllPoints()
+        local parent_width = (self.parent.bg and self.parent.bg:GetWidth()) or self.parent:GetWidth() or 0
+        if parent_width <= 0 then parent_width = self.parent:GetWidth() or 0 end
         self.__h_offset = AURAS_CENTRE and
-            floor((self.parent.bg:GetWidth() - self.__width) / 2) or 0
+            floor((parent_width - self.__width) / 2) or 0
 
+        local anchor_frame = self.parent
         if self.id == 'core_dynamic' or
            (not AURAS_PURGE_OPPOSITE and not self.sibling:IsShown())
         then
-            -- attach to top/bottom of frame bg
-            self:SetPoint(AURAS_POINT_S,self.parent.bg,AURAS_POINT_R,
+            -- attach to top/bottom of frame
+            self:SetPoint(AURAS_POINT_S,anchor_frame,AURAS_POINT_R,
                 self.__h_offset,AURAS_OFFSET)
         else
             -- core_purge;
             if AURAS_PURGE_OPPOSITE then
-                -- attach to the opposite side of frame bg
-                self:SetPoint(PURGE_POINT_S,self.parent.bg,PURGE_POINT_R,
+                -- attach to the opposite side of frame
+                self:SetPoint(PURGE_POINT_S,anchor_frame,PURGE_POINT_R,
                     self.__h_offset,PURGE_OFFSET)
             else
                 -- attach to top/bottom of core_dynamic
                 self:SetPoint(PURGE_POINT_S,self.sibling,PURGE_POINT_R,
                     0,PURGE_OFFSET)
-                self:SetPoint('LEFT',self.parent.bg,
+                self:SetPoint('LEFT',anchor_frame,
                     self.__h_offset,0)
             end
         end
@@ -1681,7 +1744,7 @@ do
             centred = AURAS_CENTRE,
         })
         auras.__core = true
-        auras:SetFrameLevel(0)
+        auras:SetFrameLevel(f:GetFrameLevel() + 5)
         auras:HookScript('OnShow',AuraFrame_CoreDynamic_OnVisibilityChange)
         auras:HookScript('OnHide',AuraFrame_CoreDynamic_OnVisibilityChange)
 
@@ -1701,7 +1764,7 @@ do
             centred = AURAS_CENTRE,
         })
         purge.__core = true
-        purge:SetFrameLevel(0)
+        purge:SetFrameLevel(f:GetFrameLevel() + 5)
 
         auras.sibling = purge
         purge.sibling = auras
@@ -1759,28 +1822,37 @@ do
     end
     function core.Auras_DisplayAura(frame,spellid,name,duration,_,own,_,nps_own,nps_all)
         if not frame.__core then return end
+        local is_secret_spellid = issecretvalue and issecretvalue(spellid)
+        local is_secret_name = issecretvalue and issecretvalue(name)
+        local valid_spellid = not is_secret_spellid and spellid
+        local valid_name = not is_secret_name and name
+
         if frame.purge then
             -- force hide if excluded by spell list
-            if KSL:SpellExcluded(spellid) or KSL:SpellExcluded(name) then
+            if (valid_spellid and KSL:SpellExcluded(valid_spellid)) or
+               (valid_name and KSL:SpellExcluded(valid_name))
+            then
                 return 1
             end
         else
             -- force show if included by spell list
-            if  (KSL:SpellIncludedAll(spellid) or
-                 KSL:SpellIncludedAll(name)) or
-                (own and (KSL:SpellIncludedOwn(spellid) or
-                 KSL:SpellIncludedOwn(name)))
+            if  ((valid_spellid and KSL:SpellIncludedAll(valid_spellid)) or
+                 (valid_name and KSL:SpellIncludedAll(valid_name))) or
+                (own and ((valid_spellid and KSL:SpellIncludedOwn(valid_spellid)) or
+                 (valid_name and KSL:SpellIncludedOwn(valid_name))))
             then
                 return 2
             end
 
-            -- force hide infinite duration unless whitelisted
-            if duration == 0 and not nps_all and not nps_own then
+            -- force hide infinite duration unless whitelisted (Classic/Forever spells naturally have duration 0)
+            if not kui.CLASSIC and not kui.FOREVER and not (issecretvalue and issecretvalue(duration)) and duration == 0 and not nps_all and not nps_own then
                 return 1
             end
 
             -- force hide if excluded by spell list, as above
-            if KSL:SpellExcluded(spellid) or KSL:SpellExcluded(name) then
+            if (valid_spellid and KSL:SpellExcluded(valid_spellid)) or
+               (valid_name and KSL:SpellExcluded(valid_name))
+            then
                 return 1
             end
 
@@ -1909,6 +1981,10 @@ do
                     for _,button in ipairs(auraframe.buttons) do
                         self.Auras_PostCreateAuraButton(auraframe,button)
                     end
+                end
+
+                if f:IsShown() and f.UpdateAuras then
+                    f:UpdateAuras()
                 end
             end
         end
@@ -2121,7 +2197,8 @@ function core:ShowNameUpdate(f)
 end
 -- nameonly ####################################################################
 do
-    local NAMEONLY_ENABLED,NAMEONLY_NO_FONT_STYLE,NAMEONLY_HEALTH_COLOUR
+    local NAMEONLY_ENABLED,NAMEONLY_NO_FONT_STYLE,NAMEONLY_HEALTH_COLOUR,
+          HEALTH_TEXT_NAMEONLY
     local NAMEONLY_TARGET,NAMEONLY_ALL_ENEMIES,NAMEONLY_ON_NEUTRAL,
           NAMEONLY_HOSTILE_NPCS,NAMEONLY_DAMAGED_ENEMIES,NAMEONLY_FRIENDLY_NPCS,
           NAMEONLY_DAMAGED_FRIENDS,NAMEONLY_COMBAT_HOSTILE,
@@ -2132,6 +2209,7 @@ do
         NAMEONLY_ENABLED = self.profile.nameonly
         NAMEONLY_NO_FONT_STYLE = self.profile.nameonly_no_font_style
         NAMEONLY_HEALTH_COLOUR = self.profile.nameonly_health_colour
+        HEALTH_TEXT_NAMEONLY = self.profile.health_text_nameonly
 
         NAMEONLY_TARGET = self.profile.nameonly_target
         NAMEONLY_ALL_ENEMIES = self.profile.nameonly_all_enemies
@@ -2217,6 +2295,13 @@ do
         if FADE_AVOID_NAMEONLY then
             plugin_fading:UpdateFrame(f)
         end
+
+        if f.UpdateAuras then
+            f:UpdateAuras()
+        end
+
+        f:UpdateNameText()
+        f:UpdateHealthText()
     end
     local function NameOnlyDisable(f)
         if not f.IN_NAMEONLY then return end
@@ -2227,6 +2312,10 @@ do
         f.NameText:ClearAllPoints()
         f.NameText:SetParent(f.HealthBar)
         f:UpdateNameTextPosition()
+
+        f.HealthText:SetParent(f.HealthBar)
+        f.HealthText:ClearAllPoints()
+        f:UpdateHealthText()
 
         f.GuildText:SetTextColor(1,1,1,1)
 
@@ -2246,37 +2335,71 @@ do
         if FADE_AVOID_NAMEONLY then
             plugin_fading:UpdateFrame(f)
         end
+
+        if f.UpdateAuras then
+            f:UpdateAuras()
+        end
     end
     function core:NameOnlyUpdateNameText(f)
         if not f.IN_NAMEONLY then return end
 
         local text
         if NAMEONLY_HEALTH_COLOUR then
-            if not (issecretvalue and (issecretvalue(f.state.name) or issecretvalue(f.state.health_cur) or issecretvalue(f.state.health_max))) and f.state.health_cur and f.state.health_cur > 0 and
+            if not (issecretvalue and (issecretvalue(f.state.name) or issecretvalue(f.state.health_cur) or issecretvalue(f.state.health_max))) and
+               f.state.name and f.state.health_cur and f.state.health_cur >= 0 and
                f.state.health_max and f.state.health_max > 0
             then
-                local health_len =
-                    strlen(f.state.name) *
-                    (f.state.health_cur / f.state.health_max)
-                -- name w/grey health deficit
-                text = kui.utf8sub(f.state.name, 0, health_len)..
-                    '|cff666666'..kui.utf8sub(f.state.name, health_len+1)
+                local total_chars = kui.utf8len(f.state.name)
+                if total_chars > 0 then
+                    local health_len = floor(total_chars * (f.state.health_cur / f.state.health_max) + 0.5)
+                    if health_len <= 0 then
+                        text = '|cff666666'..f.state.name
+                    elseif health_len >= total_chars then
+                        text = f.state.name
+                    else
+                        text = kui.utf8sub(f.state.name, 0, health_len)..
+                            '|cff666666'..kui.utf8sub(f.state.name, health_len+1)
+                    end
+                end
             end
         end
 
-        if LEVEL_NAMEONLY then
-            local r,g,b=f.LevelText:GetTextColor()
-            text = string.format('|cff%02x%02x%02x',r*255,g*255,b*255)..
-                f.LevelText:GetText()..'|r '..(text or f.state.name)
+        if LEVEL_NAMEONLY and f.LevelText then
+            local lvl_text = f.LevelText:GetText()
+            if lvl_text and lvl_text ~= '' and lvl_text ~= '0' then
+                local r,g,b = f.LevelText:GetTextColor()
+                if r and g and b then
+                    text = string.format('|cff%02x%02x%02x',r*255,g*255,b*255)..
+                        lvl_text..'|r '..(text or f.state.name or '')
+                else
+                    text = lvl_text..' '..(text or f.state.name or '')
+                end
+            end
         end
 
-        if text then
+        if text and text ~= '' then
             f.NameText:SetText(text)
+        elseif f.state.name and f.state.name ~= '' then
+            f.NameText:SetText(f.state.name)
+        else
+            f.state.name = UnitName(f.unit) or ''
+            f.NameText:SetText(f.state.name)
         end
+        f.NameText:Show()
     end
     function core:NameOnlyHealthUpdate(f)
-        if NAMEONLY_DAMAGED_FRIENDS or not f.state.friend then
+        local damaged_allowed
+        if f.state.friend then
+            damaged_allowed = NAMEONLY_DAMAGED_FRIENDS
+        else
+            damaged_allowed = NAMEONLY_DAMAGED_ENEMIES
+        end
+
+        if damaged_allowed then
             self:NameOnlyUpdateNameText(f)
+            if HEALTH_TEXT_NAMEONLY then
+                f:UpdateHealthText()
+            end
         else
             -- disable/enable based on health
             self:NameOnlyUpdate(f)
@@ -2291,7 +2414,8 @@ do
         -- disable on target
         if not NAMEONLY_TARGET and f.state.target then return end
 
-        if not f.state.attackable and f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction >= 4 then
+        local is_friendly = not f.state.attackable and ((f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction >= 4) or f.state.friend or UnitIsFriend('player',f.unit))
+        if is_friendly then
             -- friendly;
             -- disable on friends in combat
             if not NAMEONLY_COMBAT_FRIENDLY and f.state.combat then

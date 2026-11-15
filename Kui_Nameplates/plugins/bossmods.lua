@@ -165,9 +165,10 @@ do
 end
 -- local functions #############################################################
 local function GetFrameByGUID(guid)
-    -- TODO store guids => frames OnShow/Hide
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     for _,f in addon:Frames() do
-        if f:IsShown() and UnitGUID(f.unit) == guid then
+        local f_guid = UnitGUID(f.unit)
+        if f:IsShown() and f_guid and not (issecretvalue and issecretvalue(f_guid)) and f_guid == guid then
             return f
         end
     end
@@ -177,6 +178,7 @@ local function GetFrameByName(name)
     return addon:GetActiveNameplateForUnit(name)
 end
 local function AddToHiddenAuras(guid)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     -- maintain a list of auras which are currently off-screen for efficiency
     if not hidden_auras then
         hidden_auras = {}
@@ -197,6 +199,7 @@ local function AddToHiddenAuras(guid)
     end
 end
 local function RemoveFromHiddenAuras(guid)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     if not hidden_auras or not hidden_auras[guid] then return end
     hidden_auras[guid] = nil
 
@@ -209,6 +212,7 @@ local function RemoveFromHiddenAuras(guid)
     end
 end
 local function AddActiveAura(guid,icon_tbl)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     if not active_boss_auras then
         active_boss_auras = {}
     end
@@ -236,6 +240,7 @@ local function AddActiveAura(guid,icon_tbl)
     end
 end
 local function RemoveActiveAura(guid,icon)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     if not active_boss_auras then return end
     if not active_boss_auras[guid] then return end
 
@@ -520,6 +525,7 @@ function mod:Show(f)
     addon:print('BossMods parsed OnShow ('..num_hidden_auras..' hidden)')
 
     local guid = UnitGUID(f.unit)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return end
     if hidden_auras[guid] then
         RemoveFromHiddenAuras(guid)
         ShowNameplateAuras(f,active_boss_auras[guid])
@@ -528,7 +534,10 @@ end
 function mod:Hide(f)
     -- hide currently active auras, if any
     if f.BossModAuraFrame and f.BossModAuraFrame.is_active then
-        AddToHiddenAuras(UnitGUID(f.unit))
+        local guid = UnitGUID(f.unit)
+        if guid and not (issecretvalue and issecretvalue(guid)) then
+            AddToHiddenAuras(guid)
+        end
         HideNameplateAura(f)
     end
 end

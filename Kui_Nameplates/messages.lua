@@ -189,23 +189,22 @@ local function unit_event_frame_OnEvent(self,event,unit,...)
     end
 
     -- find nameplate matching returned unit
-    if not unit then
-        addon:print('ue:'..event..':nil returned no unit')
+    if not unit or type(unit) ~= 'string' then
         return
     end
-    if type(unit) ~= 'string' or strsub(unit,1,9) ~= 'nameplate' then
-        -- filter out non-nameplate units
+    if unit:find('.+target') then
+        -- filter out target-of-* units (targettarget, party1target, etc.)
         return
     end
 
     local frame = addon:GetActiveNameplateForUnit(unit)
     if not frame then
         -- this happens when restricted nameplates are visible,
-        -- as events are still fired for those units
+        -- or for units that do not have an active nameplate on screen
         return
     end
 
-    DispatchEventToListeners(event,unit,frame,...)
+    DispatchEventToListeners(event,frame.unit or unit,frame,...)
 end
 unit_event_frame:SetScript('OnEvent',unit_event_frame_OnEvent)
 ---------------------------------------------------------- simple event frame --

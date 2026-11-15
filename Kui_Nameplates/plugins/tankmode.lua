@@ -157,6 +157,7 @@ function mod:GroupUpdate(_,no_update)
 
             self:RegisterMessage('Show')
             self:RegisterUnitEvent('UNIT_THREAT_LIST_UPDATE')
+            self:RegisterUnitEvent('UNIT_THREAT_SITUATION_UPDATE','UNIT_THREAT_LIST_UPDATE')
 
             if not no_update then
                 UpdateFrames()
@@ -167,6 +168,7 @@ function mod:GroupUpdate(_,no_update)
 
         self:UnregisterMessage('Show')
         self:UnregisterEvent('UNIT_THREAT_LIST_UPDATE')
+        self:UnregisterEvent('UNIT_THREAT_SITUATION_UPDATE')
 
         if not no_update then
             UpdateFrames()
@@ -185,7 +187,7 @@ function mod:OnEnable()
     if not kui.CLASSIC and not kui.FOREVER then
         self:RegisterEvent('PLAYER_SPECIALIZATION_CHANGED','SpecUpdate')
     end
-    if kui.CATA then
+    if kui.CATA or kui.FOREVER or kui.CLASSIC then
         self:RegisterEvent('PLAYER_ROLES_ASSIGNED','SpecUpdate')
     end
 

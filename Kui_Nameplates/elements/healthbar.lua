@@ -81,14 +81,23 @@ function addon.Nameplate.UpdateHealth(f,show)
     end
 
     if issecretvalue and (issecretvalue(f.state.health_cur) or issecretvalue(f.state.health_max)) then
-        f.state.health_deficit = 0
+        f.state.health_deficit = nil
+        f.state.health_per = nil
+        if UnitHealthPercent then
+            local ok, hp = pcall(UnitHealthPercent, f.unit)
+            if ok and hp and not (issecretvalue and issecretvalue(hp)) then
+                f.state.health_per = hp
+            end
+        end
     else
-        f.state.health_deficit = (f.state.health_max or 0) - (f.state.health_cur or 0)
+        if f.state.health_cur and f.state.health_max and f.state.health_max > 0 then
+            f.state.health_deficit = f.state.health_max - f.state.health_cur
+            f.state.health_per = (f.state.health_cur / f.state.health_max) * 100
+        else
+            f.state.health_deficit = nil
+            f.state.health_per = nil
+        end
     end
-    f.state.health_per =
-        not (issecretvalue and (issecretvalue(f.state.health_cur) or issecretvalue(f.state.health_max))) and f.state.health_cur and f.state.health_max and f.state.health_cur > 0 and f.state.health_max > 0 and
-        (f.state.health_cur / f.state.health_max) * 100 or
-        0
 
     if f.elements.HealthBar then
         f.HealthBar:SetMinMaxValues(0,f.state.health_max)
@@ -111,11 +120,15 @@ end
 function ele:UNIT_HEALTH(_,f)
     f.handler:UpdateHealth()
 end
+function ele:UNIT_MAXHEALTH(_,f)
+    f.handler:UpdateHealth()
+end
 -- register ####################################################################
 function ele:OnEnable()
     self:RegisterMessage('Show')
     self:RegisterMessage('FactionUpdate')
     self:RegisterUnitEvent(kui.UNIT_HEALTH,'UNIT_HEALTH')
+    self:RegisterUnitEvent('UNIT_MAXHEALTH','UNIT_MAXHEALTH')
 end
 function ele:Initialise()
     if kui.CLASSIC and not kui.FOREVER and RealMobHealth and RealMobHealth.GetUnitHealth then

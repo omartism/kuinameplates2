@@ -44,9 +44,23 @@ function core:Create(f)
 end
 function core:Show(f)
     -- state helpers
-    f.state.friend = (f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction > 4) or UnitIsFriend('player',f.unit)
+    local is_friend
+    if UnitCanAttack('player', f.unit) then
+        is_friend = false
+    else
+        local ok, uif = pcall(UnitIsFriend, 'player', f.unit)
+        if ok and not (issecretvalue and issecretvalue(uif)) and uif ~= nil then
+            is_friend = uif
+        elseif f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) then
+            is_friend = f.state.reaction > 4
+        else
+            is_friend = false
+        end
+    end
+    f.state.friend = is_friend
     f.state.class = select(2,UnitClass(f.unit))
-    f.state.player = UnitIsPlayer(f.unit)
+    local pok, is_player = pcall(UnitIsPlayer, f.unit)
+    f.state.player = pok and not (issecretvalue and issecretvalue(is_player)) and is_player or false
 
     -- go into nameonly mode if desired
     self:NameOnlyUpdate(f)
@@ -61,10 +75,10 @@ function core:Show(f)
     f:UpdateFrameGlow()
     -- show/hide threat brackets
     f:UpdateThreatBrackets()
-    -- set name text colour
-    f:UpdateNameText()
     -- show/hide level text
     f:UpdateLevelText()
+    -- set name text colour
+    f:UpdateNameText()
     -- show/hide, set initial health text
     f:UpdateHealthText()
     -- set state icon
@@ -94,7 +108,20 @@ function core:HealthUpdate(f)
 end
 function core:HealthColourChange(f)
     -- faction/reaction change
-    f.state.friend = (f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction > 4) or UnitIsFriend('player',f.unit)
+    local is_friend
+    if UnitCanAttack('player', f.unit) then
+        is_friend = false
+    else
+        local ok, uif = pcall(UnitIsFriend, 'player', f.unit)
+        if ok and not (issecretvalue and issecretvalue(uif)) and uif ~= nil then
+            is_friend = uif
+        elseif f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) then
+            is_friend = f.state.reaction > 4
+        else
+            is_friend = false
+        end
+    end
+    f.state.friend = is_friend
     self:NameOnlyCombatUpdate(f)
 end
 function core:PowerTypeUpdate(f)
@@ -230,8 +257,8 @@ do
             InterfaceOptions_AddCategory(opt)
         else
             local category, _ = Settings.RegisterCanvasLayoutCategory(opt, opt.name)
-            category.ID = opt.name
             opt.category = category
+            opt.categoryID = category.GetID and category:GetID() or category.ID
             Settings.RegisterAddOnCategory(category)
         end
     end

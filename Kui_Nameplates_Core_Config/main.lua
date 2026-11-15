@@ -190,12 +190,27 @@ function command_func.config(...)
         opt:ShowPage(found)
     end
 
-    if InterfaceOptionsFrame_OpenToCategory then
+    if Settings and Settings.OpenToCategory then
+        local catID = opt.categoryID or (opt.category and (opt.category.GetID and opt.category:GetID() or opt.category.ID))
+        if not catID and Settings.GetCategory then
+            local cat = Settings.GetCategory(opt.name)
+            if cat then
+                catID = (cat.GetID and cat:GetID()) or cat.ID
+            end
+        end
+        if catID and type(catID) == 'number' then
+            Settings.OpenToCategory(catID)
+        elseif opt.category then
+            Settings.OpenToCategory(opt.category)
+        elseif InterfaceOptionsFrame_OpenToCategory then
+            InterfaceOptionsFrame_OpenToCategory(opt.name)
+            InterfaceOptionsFrame_OpenToCategory(opt.name)
+        elseif SettingsPanel and SettingsPanel.Open then
+            SettingsPanel:Open()
+        end
+    elseif InterfaceOptionsFrame_OpenToCategory then
         InterfaceOptionsFrame_OpenToCategory(opt.name)
         InterfaceOptionsFrame_OpenToCategory(opt.name)
-    else
-        local catID = opt.category and (opt.category.GetID and opt.category:GetID() or opt.category.ID) or opt.name
-        Settings.OpenToCategory(catID)
     end
 end
 function command_func.debug(arg,...)

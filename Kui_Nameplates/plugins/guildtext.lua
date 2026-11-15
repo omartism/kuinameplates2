@@ -17,22 +17,49 @@ function mod:Show(f)
     if UnitIsPlayer(f.unit) then
         local guild = GetGuildInfo(f.unit)
 
-        if guild and guild ~= 0 then
+        if (issecretvalue and issecretvalue(guild)) then
+            f.state.guild_text = guild
+        elseif guild and guild ~= 0 and guild ~= '' then
             f.state.guild_text = guild
         end
     elseif not UnitIsOtherPlayersPet(f.unit) then
+        local found = false
+        if C_TooltipInfo and C_TooltipInfo.GetUnit then
+            local ok, data = pcall(C_TooltipInfo.GetUnit, f.unit)
+            if ok and data and data.lines then
+                local lineIdx = cb_tooltips and 3 or 2
+                local lineData = data.lines[lineIdx]
+                if lineData and lineData.leftText then
+                    local gtext = lineData.leftText
+                    if not (issecretvalue and issecretvalue(gtext)) and gtext ~= '' then
+                        if not ((pattern and gtext:find(pattern)) or (pattern_type and gtext:find(pattern_type))) then
+                            f.state.guild_text = gtext
+                            found = true
+                        end
+                    end
+                end
+            end
+        end
+        if found then return end
+
         -- parse NPC tooltip
         tooltip:SetOwner(WorldFrame,'ANCHOR_NONE')
-        tooltip:SetUnit(f.unit)
+        local ok = pcall(tooltip.SetUnit, tooltip, f.unit)
+        if not ok then return end
 
         -- luacheck:globals KNPNPCTitleTooltipTextLeft2 KNPNPCTitleTooltipTextLeft3
-        local gtext = cb_tooltips and
-                      KNPNPCTitleTooltipTextLeft3:GetText() or
-                      KNPNPCTitleTooltipTextLeft2:GetText()
+        local line = cb_tooltips and KNPNPCTitleTooltipTextLeft3 or KNPNPCTitleTooltipTextLeft2
+        if not line then return end
+
+        local gtext = line:GetText()
+
+        -- secret string values cannot be pattern-matched in Lua; return early
+        if (issecretvalue and issecretvalue(gtext)) or not gtext then
+            return
+        end
 
         -- ignore strings matching TOOLTIP_UNIT_LEVEL
-        if not gtext or
-           (pattern and gtext:find(pattern)) or
+        if (pattern and gtext:find(pattern)) or
            (pattern_type and gtext:find(pattern_type))
         then
             return

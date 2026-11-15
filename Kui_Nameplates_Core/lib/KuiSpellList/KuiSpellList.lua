@@ -16,17 +16,21 @@ local exclude = {}
 
 -- list checking ###############################################################
 function l:SpellIncludedAll(spellid)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return nil end
     return include_all[spellid]
 end
 function l:SpellIncludedOwn(spellid)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return nil end
     return include_own[spellid]
 end
 function l:SpellExcluded(spellid)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return nil end
     return exclude[spellid]
 end
 
 -- list management #############################################################
 function l:AddSpell(spellid,include,all)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return end
     if include and all then
         include_all[spellid] = true
     elseif include then
@@ -36,6 +40,7 @@ function l:AddSpell(spellid,include,all)
     end
 end
 function l:RemoveSpell(spellid,include,all)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return end
     if include and all then
         include_all[spellid] = nil
     elseif include then

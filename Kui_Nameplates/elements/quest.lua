@@ -14,22 +14,29 @@ local function TooltipScanLines(func)
     for i=3,tooltip:NumLines() do
         line = _G['KNPQuestTooltipTextLeft'..i]
         text = line and line:GetText()
-        if not text then break end
-        -- quest progress text is indented, so...
-        if floor((select(4,line:GetPoint(2)) or 0)+.5) == 28 then
-            r = func(text)
-            if r then return r end
+        if not (issecretvalue and issecretvalue(text)) and not text then break end
+        if text and not (issecretvalue and issecretvalue(text)) then
+            -- quest progress text is indented, so...
+            if floor((select(4,line:GetPoint(2)) or 0)+.5) == 28 then
+                r = func(text)
+                if r then return r end
+            end
         end
     end
 end
 local function TooltipWrapper(unit,func)
     tooltip:SetOwner(UIParent,ANCHOR_NONE)
-    tooltip:SetUnit(unit)
+    local ok = pcall(tooltip.SetUnit, tooltip, unit)
+    if not ok then
+        tooltip:Hide()
+        return
+    end
     local r = TooltipScanLines(func)
     tooltip:Hide()
     return r
 end
 local function TooltipScan_ProgressText(text)
+    if not text or (issecretvalue and issecretvalue(text)) then return end
     -- look for lines matching A/B
     local a,b=text:match('(%d+)/(%d+)')
     a,b=tonumber(a),tonumber(b)
@@ -48,10 +55,10 @@ local function TooltipScan_ProgressText(text)
 end
 local function GetQuestTextForUnit(unit)
     if C_TooltipInfo and C_TooltipInfo.GetUnit then
-        local data = C_TooltipInfo.GetUnit(unit)
-        if data and data.lines then
+        local ok, data = pcall(C_TooltipInfo.GetUnit, unit)
+        if ok and data and data.lines then
             for i, line in ipairs(data.lines) do
-                if i >= 3 and line.leftText then
+                if i >= 3 and line.leftText and not (issecretvalue and issecretvalue(line.leftText)) then
                     local r = TooltipScan_ProgressText(line.leftText)
                     if r then return r end
                 end
@@ -69,6 +76,9 @@ local function UpdateQuestState(frame,dispatch)
 
     -- set state and dispatch message if different
     local str = GetQuestTextForUnit(frame.unit)
+    if (issecretvalue and issecretvalue(str)) then
+        str = nil
+    end
     if str ~= frame.state.quest then
         frame.state.quest = str
         if dispatch then

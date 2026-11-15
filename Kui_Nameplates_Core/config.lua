@@ -103,6 +103,7 @@ local default_config = {
     nameonly = true,
     nameonly_no_font_style = false,
     nameonly_health_colour = true,
+    health_text_nameonly = false,
     nameonly_target = true,
     nameonly_all_enemies = false,
     nameonly_neutral = false,
@@ -208,8 +209,8 @@ local default_config = {
 
     auras_enabled = true,
     auras_on_personal = true,
-    auras_on_friends = true, -- NEX
-    auras_on_enemies = true, -- NEX
+    auras_on_friends = true,
+    auras_on_enemies = true,
     auras_on_minus = true, -- NEX
     auras_pulsate = true,
     auras_centre = true,
@@ -301,7 +302,8 @@ local default_config = {
     bossmod_clickthrough = false,
 
     cvar_enable = false,
-    cvar_show_friendly_npcs = SafeGetCVarBool('nameplateShowFriendlyNPCs', false),
+    cvar_max_distance = 41,
+    cvar_show_friendly_npcs = SafeGetCVarBool('nameplateShowFriendlyNPCs', true),
     cvar_name_only = SafeGetCVarBool('nameplateShowOnlyNames', false),
     cvar_personal_show_always = SafeGetCVarBool('nameplatePersonalShowAlways', false),
     cvar_personal_show_combat = SafeGetCVarBool('nameplatePersonalShowInCombat', false),
@@ -364,13 +366,22 @@ local function UpdateClickboxSize()
     local o_width = (core:Scale(core.profile.frame_width) * addon.uiscale) + x_pad
     local o_height = (core:Scale(core.profile.frame_height) * addon.uiscale) + y_pad
 
+    if C_NamePlate.SetNamePlateEnemySize then
+        pcall(C_NamePlate.SetNamePlateEnemySize, o_width, o_height)
+    end
+    if C_NamePlate.SetNamePlateFriendlySize then
+        pcall(C_NamePlate.SetNamePlateFriendlySize, o_width, o_height)
+    end
     if C_NamePlate.SetNamePlateOtherSize then
-        C_NamePlate.SetNamePlateOtherSize(o_width,o_height)
-    elseif C_NamePlate.SetNamePlateFriendlySize then
-        C_NamePlate.SetNamePlateFriendlySize(o_width,o_height)
-        if C_NamePlate.SetNamePlateEnemySize then
-            C_NamePlate.SetNamePlateEnemySize(o_width,o_height)
-        end
+        pcall(C_NamePlate.SetNamePlateOtherSize, o_width, o_height)
+    end
+
+    local left, right, top, bottom = x_pad / 2, x_pad / 2, y_pad / 2, y_pad / 2
+    if C_NamePlate.SetNamePlateFriendlyPreferredClickInsets then
+        pcall(C_NamePlate.SetNamePlateFriendlyPreferredClickInsets, left, right, top, bottom)
+    end
+    if C_NamePlate.SetNamePlateEnemyPreferredClickInsets then
+        pcall(C_NamePlate.SetNamePlateEnemyPreferredClickInsets, left, right, top, bottom)
     end
 
     if C_NamePlate.SetNamePlateSelfSize then
@@ -599,6 +610,7 @@ function configChanged.nameonly_no_font_style()
     core:configChangedFontOption()
 end
 configChanged.nameonly_health_colour = configChanged.nameonly
+configChanged.health_text_nameonly = configChanged.nameonly
 configChanged.nameonly_target = configChanged.nameonly
 configChanged.nameonly_all_enemies = configChanged.nameonly
 configChanged.nameonly_neutral = configChanged.nameonly
@@ -797,6 +809,11 @@ configChanged.bossmod_y_offset = configChangedBossMod
 configChanged.bossmod_clickthrough = configChangedBossMod
 
 local function UpdateCVars()
+    local max_dist = core.profile.cvar_max_distance
+    if not max_dist or max_dist <= 0 then
+        max_dist = 41
+    end
+    SetCVar('nameplateMaxDistance',max_dist)
     SetCVar('nameplateShowFriendlyNPCs',core.profile.cvar_show_friendly_npcs)
     SetCVar('nameplateShowOnlyNames',core.profile.cvar_name_only)
     SetCVar('nameplatePersonalShowAlways',core.profile.cvar_personal_show_always)
@@ -862,6 +879,7 @@ local function configChangedCVar()
     end
 end
 configChanged.cvar_enable = configChangedCVar
+configChanged.cvar_max_distance = configChangedCVar
 configChanged.cvar_show_friendly_npcs = configChangedCVar
 configChanged.cvar_personal_show_always = configChangedCVar
 configChanged.cvar_personal_show_combat = configChangedCVar
@@ -1020,7 +1038,7 @@ function core:InitialiseConfig()
     --luacheck:globals KuiNameplatesCoreSaved KuiNameplatesCoreConfig
     --@alpha@
     if not KuiNameplatesCoreSaved or not KuiNameplatesCoreSaved.SHUT_UP then
-        addon:ui_print('Alpha version - Report issues to github.com/kesava-wow/kuinameplates2 and include the output of: /knp dump -- Thanks!')
+        addon:ui_print('Alpha version - Report issues to github.com/omartism/kuinameplates2 and include the output of: /knp dump -- Thanks!')
     end
     --@end-alpha@
 

@@ -118,9 +118,9 @@ end
 function mod:HealthColourChange(f,caller)
     if caller and caller == self then return end
 
-    if not (issecretvalue and (issecretvalue(f.state.health_cur) or issecretvalue(f.state.health_per))) and not UnitIsTapDenied(f.unit) and
-       f.state.health_cur and f.state.health_cur > 0 and
-       f.state.health_per and f.state.health_per <= execute_range
+    local hp_per = f.state.health_per
+    local in_execute = not (issecretvalue and issecretvalue(hp_per)) and hp_per and hp_per > 0 and hp_per <= execute_range
+    if in_execute and not UnitIsTapDenied(f.unit)
     then
         if CanOverwriteHealthColor(f) then
             f.state.execute_range_coloured = true

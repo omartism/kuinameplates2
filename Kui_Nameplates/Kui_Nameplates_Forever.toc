@@ -5,8 +5,8 @@
 ## Version: @project-version@
 ## IconTexture: 132177
 ## X-License: All Rights Reserved.
-## X-Website: https://github.com/kesava-wow/kuinameplates2
-## X-Curse-Project-ID: 35095
+## X-Website: https://github.com/omartism/kuinameplates2
+## X-Curse-Project-ID: 1791454
 ## X-WoWI-ID: 19390
 ## X-Wago-ID: kNMd8qGz
 ## OptionalDeps: BigWigs, DBM-Core, RealMobHealth, ThreatClassic-1.0, LibThreatClassic2

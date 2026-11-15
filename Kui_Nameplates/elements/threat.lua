@@ -64,5 +64,6 @@ end
 -- register ####################################################################
 function ele:OnEnable()
     self:RegisterUnitEvent('UNIT_THREAT_LIST_UPDATE')
+    self:RegisterUnitEvent('UNIT_THREAT_SITUATION_UPDATE','UNIT_THREAT_LIST_UPDATE')
     self:RegisterMessage('Show')
 end

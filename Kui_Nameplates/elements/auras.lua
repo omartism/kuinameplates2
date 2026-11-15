@@ -113,11 +113,117 @@ local kui = LibStub('Kui-1.0')
 local ele = addon:NewElement('Auras',1)
 local AuraLib
 
+local player_class
+local function GetPlayerClass()
+    if not player_class then
+        local _, class = UnitClass('player')
+        player_class = class
+    end
+    return player_class
+end
+
+local function AuraIsPurgeable(dispel_name, is_stealable)
+    if is_stealable and not (issecretvalue and issecretvalue(is_stealable)) then
+        return true
+    end
+    if not dispel_name or (issecretvalue and issecretvalue(dispel_name)) then
+        return false
+    end
+    local d = strlower(dispel_name)
+    if d == 'magic' then
+        return true
+    elseif d == 'enrage' then
+        local pclass = GetPlayerClass()
+        return pclass == 'HUNTER' or pclass == 'DRUID' or pclass == 'ROGUE'
+    end
+    return false
+end
+
+local function GetAuraSpellName(spellid)
+    if not spellid or (issecretvalue and issecretvalue(spellid)) then return nil end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, sname = pcall(C_Spell.GetSpellName, spellid)
+        if ok and sname and not (issecretvalue and issecretvalue(sname)) then
+            return sname
+        end
+    end
+    if _G.GetSpellInfo then
+        local ok, sname = pcall(_G.GetSpellInfo, spellid)
+        if ok and sname and not (issecretvalue and issecretvalue(sname)) then
+            return sname
+        end
+    end
+    return nil
+end
+
 local UnitAura = function(unitToken, index, filter)
     if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-        return AuraUtil.UnpackAuraData(C_UnitAuras.GetAuraDataByIndex(unitToken, index, filter))
+        local had_error = false
+        local ok, auraData = pcall(C_UnitAuras.GetAuraDataByIndex, unitToken, index, filter)
+        if not ok then had_error = true end
+        if (not ok or not auraData) and filter and not filter:find('INCLUDE_NAME_PLATE_ONLY') then
+            local np_filter = filter .. '|INCLUDE_NAME_PLATE_ONLY'
+            local np_ok, np_data = pcall(C_UnitAuras.GetAuraDataByIndex, unitToken, index, np_filter)
+            if not np_ok then
+                had_error = true
+            elseif np_data then
+                ok = np_ok
+                auraData = np_data
+            end
+        end
+        if (not ok or not auraData) and C_UnitAuras.GetAuraSlots and C_UnitAuras.GetAuraDataBySlot then
+            local sok, slotReturns = pcall(function() return { select(2, C_UnitAuras.GetAuraSlots(unitToken, filter, 40)) } end)
+            if sok and slotReturns then
+                local slot = slotReturns[index + 1]
+                if slot then
+                    local dok, ddata = pcall(C_UnitAuras.GetAuraDataBySlot, unitToken, slot)
+                    if dok and ddata then
+                        ok = true
+                        auraData = ddata
+                    else
+                        had_error = true
+                    end
+                end
+            end
+        end
+        if (not ok or not auraData) and _G.UnitAura then
+            local uok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14 = pcall(_G.UnitAura, unitToken, index, filter)
+            if uok and (a1 or a2 or a10) then
+                return a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, false
+            elseif not uok then
+                had_error = true
+            end
+        end
+        if ok and auraData then
+            local name = auraData.name
+            local spellId = auraData.spellId
+            if (issecretvalue and issecretvalue(name)) or not name then
+                name = GetAuraSpellName(spellId)
+            end
+            return name,
+                   auraData.icon,
+                   auraData.applications,
+                   auraData.dispelName,
+                   auraData.duration,
+                   auraData.expirationTime,
+                   auraData.sourceUnit,
+                   auraData.isStealable,
+                   auraData.nameplateShowPersonal,
+                   spellId,
+                   auraData.canApplyAura,
+                   auraData.isBossAura,
+                   auraData.isFromPlayerOrPlayerPet,
+                   auraData.nameplateShowAll,
+                   false
+        end
+        return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, had_error
     elseif _G.UnitAura then
-        return _G.UnitAura(unitToken, index, filter) end
+        local ok, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14 = pcall(_G.UnitAura, unitToken, index, filter)
+        if ok and (a1 or a2 or a10) then
+            return a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, false
+        end
+        return nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, not ok
+    end
     return nil
 end
 
@@ -139,20 +245,31 @@ local row_growth_points = {
 -- aura sorting functions ######################################################
 local index_sort = function(a,b)
     -- sort by aura index
-    return a.index < b.index
+    local a_idx = a and a.index
+    local b_idx = b and b.index
+    if not a_idx or not b_idx then return false end
+    if issecretvalue and (issecretvalue(a_idx) or issecretvalue(b_idx)) then return false end
+    return a_idx < b_idx
 end
 local time_sort = function(a,b)
     -- sort by time remaining ( shorter > longer > timeless )
-    if a.expiration and b.expiration then
-        if a.expiration == b.expiration then
+    local a_exp = a and a.expiration
+    local b_exp = b and b.expiration
+    local a_sec = issecretvalue and issecretvalue(a_exp)
+    local b_sec = issecretvalue and issecretvalue(b_exp)
+    if a_sec or b_sec then
+        return index_sort(a,b)
+    end
+    if a_exp and b_exp then
+        if a_exp == b_exp then
             return index_sort(a,b)
         else
-            return a.expiration < b.expiration
+            return a_exp < b_exp
         end
-    elseif not a.expiration and not b.expiration then
+    elseif not a_exp and not b_exp then
         return index_sort(a,b)
     else
-        return a.expiration and not b.expiration
+        return a_exp and not b_exp
     end
 end
 local auras_sort = function(a,b)
@@ -226,15 +343,15 @@ local function button_OnUpdate(self,elapsed)
     end
 end
 local function button_UpdateCooldown(self,_,expiration)
-    if expiration and expiration > 0 then
+    if (issecretvalue and issecretvalue(expiration)) or not expiration or expiration <= 0 then
+        self.expiration = nil
+        self:SetScript('OnUpdate',nil)
+        self.cd:Hide()
+    else
         self.expiration = expiration
         self.cd_elap = 0
         self:SetScript('OnUpdate',button_OnUpdate)
         self.cd:Show()
-    else
-        self.expiration = nil
-        self:SetScript('OnUpdate',nil)
-        self.cd:Hide()
     end
 end
 local function button_SetTexture(self,texture)
@@ -336,6 +453,7 @@ local function CreateAuraButton(parent)
     end
 
     button.parent = parent
+    button:SetFrameLevel(parent:GetFrameLevel() + 1)
 
     -- mixin prototype
     for k,v in pairs(button_meta) do
@@ -348,14 +466,12 @@ local function CreateAuraButton(parent)
 end
 -- aura frame functions ########################################################
 local function AuraFrame_Enable(self,force_update)
-    if not self.__DISABLED then return end
+    if not self.__DISABLED and not force_update then return end
 
     self.__DISABLED = nil
 
-    if force_update or self.parent:IsShown() then
-        self:FactionUpdate()
-        self:Update()
-    end
+    self:FactionUpdate()
+    self:Update()
 end
 local function AuraFrame_Disable(self)
     if self.__DISABLED then return end
@@ -389,28 +505,73 @@ local function AuraFrame_FactionUpdate(self)
     if self.__DISABLED then return end
     if self.dynamic and self.parent.unit then
         -- update filter on faction change
-        self.filter = self.parent.state.attackable and 'HARMFUL' or 'HELPFUL'
+        local is_harmful = self.parent.state.attackable or (self.parent.state.friend ~= nil and not self.parent.state.friend)
+        self.filter = is_harmful and 'HARMFUL' or 'HELPFUL'
     end
 end
 local function AuraFrame_GetAuras(self)
-    for i=1,40 do
-        -- nps_ = NamePlateShow...
-        local name,icon,count,_,duration,expiration,caster,can_purge,
-              nps_own,spellid,_,_,_,nps_all =
-              UnitAura(self.parent.unit,i,self.filter)
+    local unit = self.parent.unit
+    if not unit then return end
+    local query_unit = (UnitExists('target') and UnitIsUnit(unit, 'target') and 'target') or unit
 
-        if not name then break end
-        if name and spellid and
-           self:ShouldShowAura(spellid,name,duration,caster,can_purge,nps_own,nps_all,i)
-        then
-            self:DisplayButton(spellid,icon,count,duration,expiration,caster,can_purge,i)
+    -- dynamic frames: ensure filter is updated to HARMFUL for enemies/attackable, HELPFUL for friends
+    if self.dynamic then
+        local is_harmful = false
+        if UnitCanAttack('player', query_unit) or (self.parent.unit and UnitCanAttack('player', self.parent.unit)) then
+            is_harmful = true
+        elseif self.parent.state and self.parent.state.attackable then
+            is_harmful = true
+        elseif self.parent.state and self.parent.state.friend ~= nil then
+            is_harmful = not self.parent.state.friend
+        elseif not UnitIsFriend('player', query_unit) then
+            is_harmful = true
+        end
+        self.filter = is_harmful and 'HARMFUL' or 'HELPFUL'
+    end
+
+    local filter = self.filter or 'HELPFUL'
+
+    local nil_count = 0
+    for i = 1, 40 do
+        local name, icon, count, dispel_name, duration, expiration, caster, is_stealable,
+              nps_own, spellid, _, _, isFromPlayerOrPlayerPet, nps_all, is_secret_slot =
+              UnitAura(query_unit, i, filter)
+
+        if not icon and not spellid and ((issecretvalue and issecretvalue(name)) or not name) then
+            if not is_secret_slot then
+                nil_count = nil_count + 1
+                if nil_count >= 2 then break end
+            else
+                nil_count = 0
+            end
+        else
+            nil_count = 0
+
+            if (not name or (issecretvalue and issecretvalue(name))) and spellid then
+                name = GetAuraSpellName(spellid)
+            end
+            if (not icon or (issecretvalue and issecretvalue(icon))) and spellid then
+                if C_Spell and C_Spell.GetSpellTexture then
+                    local ok, tex = pcall(C_Spell.GetSpellTexture, spellid)
+                    if ok and tex then icon = tex end
+                elseif _G.GetSpellTexture then
+                    local ok, tex = pcall(_G.GetSpellTexture, spellid)
+                    if ok and tex then icon = tex end
+                end
+            end
+
+            local can_purge = AuraIsPurgeable(dispel_name, is_stealable)
+            if self:ShouldShowAura(spellid, name, duration, caster, can_purge, nps_own, nps_all, i, isFromPlayerOrPlayerPet) then
+                self:DisplayButton(spellid, icon, count, duration, expiration, caster, can_purge, i, isFromPlayerOrPlayerPet)
+            end
         end
     end
 end
-local function AuraFrame_GetButton(self,spellid)
-    if self.spellids[spellid] then
+local function AuraFrame_GetButton(self,spellid,index)
+    local key = (spellid and not (issecretvalue and issecretvalue(spellid))) and spellid or index
+    if key and self.spellids[key] then
         -- use existing button with this spellid
-        return self.spellids[spellid]
+        return self.spellids[key]
     end
 
     for _,button in ipairs(self.buttons) do
@@ -426,16 +587,37 @@ local function AuraFrame_GetButton(self,spellid)
     tinsert(self.buttons, button)
     return button
 end
-local function AuraFrame_ShouldShowAura(self,spellid,name,duration,caster,can_purge,nps_own,nps_all,index)
-    if not name or not spellid or (issecretvalue and issecretvalue(name)) then return end
-    name = strlower(name)
+local function AuraFrame_ShouldShowAura(self,spellid,name,duration,caster,can_purge,nps_own,nps_all,index,isFromPlayerOrPlayerPet)
+    if not spellid and not name and not index then return end
+
+    if (issecretvalue and issecretvalue(name)) or not name then
+        name = GetAuraSpellName(spellid)
+    end
+    if name and not (issecretvalue and issecretvalue(name)) then
+        name = strlower(name)
+    end
 
     if kui.CLASSIC or kui.FOREVER then
-        -- show all own auras on classic
+        -- show all own auras on classic / forever
         nps_own = true
     end
 
-    local own = (caster == 'player' or caster == 'pet' or caster == 'vehicle')
+    local is_secret_player = issecretvalue and issecretvalue(isFromPlayerOrPlayerPet)
+    local is_secret_caster = issecretvalue and issecretvalue(caster)
+    local own = false
+    if not is_secret_player and isFromPlayerOrPlayerPet then
+        own = true
+    elseif not is_secret_caster and (caster == 'player' or caster == 'pet' or caster == 'vehicle') then
+        own = true
+    elseif kui.CLASSIC or kui.FOREVER then
+        -- In Classic / Forever Era, debuffs on enemies often have no caster/sourceUnit set by server.
+        local no_caster = is_secret_caster or not caster or caster == ''
+        local no_player = is_secret_player or not isFromPlayerOrPlayerPet
+        if no_caster and no_player then
+            own = true
+        end
+    end
+
     local cbr = ele:RunCallback('DisplayAura',self,spellid,name,duration,
         caster,own,can_purge,nps_own,nps_all,index)
     if cbr then
@@ -451,23 +633,41 @@ local function AuraFrame_ShouldShowAura(self,spellid,name,duration,caster,can_pu
         return can_purge
     elseif self.whitelist then
         -- only obey whitelist
-        return self.whitelist[spellid] or self.whitelist[name]
+        local sid = spellid and not (issecretvalue and issecretvalue(spellid)) and spellid
+        local sname = name and not (issecretvalue and issecretvalue(name)) and name
+        return (sid and self.whitelist[sid]) or (sname and self.whitelist[sname])
     else
         -- fallback to API's nameplate filter
         return nps_all or (nps_own and own)
     end
 end
-local function AuraFrame_DisplayButton(self,spellid,icon,count,duration,expiration,caster,can_purge,index)
-    local button = self:GetButton(spellid)
+local function AuraFrame_DisplayButton(self,spellid,icon,count,duration,expiration,caster,can_purge,index,isFromPlayerOrPlayerPet)
+    local button_key = (spellid and not (issecretvalue and issecretvalue(spellid))) and spellid or index
+    local button = self:GetButton(spellid,index)
 
     button:SetTexture(icon)
     button.used = true
-    button.spellid = spellid
+    button.spellid = spellid or index
     button.index = index
-    button.own = caster == 'player' or caster == 'vehicle' or caster == 'pet'
+
+    local is_secret_player = issecretvalue and issecretvalue(isFromPlayerOrPlayerPet)
+    local is_secret_caster = issecretvalue and issecretvalue(caster)
+    local own = false
+    if not is_secret_player and isFromPlayerOrPlayerPet then
+        own = true
+    elseif not is_secret_caster and (caster == 'player' or caster == 'vehicle' or caster == 'pet') then
+        own = true
+    elseif kui.CLASSIC or kui.FOREVER then
+        local no_caster = is_secret_caster or not caster or caster == ''
+        local no_player = is_secret_player or not isFromPlayerOrPlayerPet
+        if no_caster and no_player then
+            own = true
+        end
+    end
+    button.own = own
     button.can_purge = can_purge
 
-    if count > 1 then
+    if count and not (issecretvalue and issecretvalue(count)) and count > 1 then
         button.count:SetText(count)
         button.count:Show()
     else
@@ -475,13 +675,16 @@ local function AuraFrame_DisplayButton(self,spellid,icon,count,duration,expirati
     end
 
     button:UpdateCooldown(duration,expiration)
-    self.spellids[spellid] = button
+    if button_key then
+        self.spellids[button_key] = button
+    end
 
     ele:RunCallback('PostDisplayAuraButton',self,button)
 end
 local function AuraFrame_HideButton(self,button)
-    if button.spellid then
-        self.spellids[button.spellid] = nil
+    local button_key = (button.spellid and not (issecretvalue and issecretvalue(button.spellid))) and button.spellid or button.index
+    if button_key and self.spellids[button_key] then
+        self.spellids[button_key] = nil
     end
 
     -- hide cooldown
@@ -573,8 +776,10 @@ local function AuraFrame_ArrangeButtons(self)
                         (visible_in_row * self.size) +
                         (self.x_spacing * (visible_in_row - 1))
 
+                    local sw = self:GetWidth() or 0
+                    if sw < row_width then sw = row_width end
                     local row_x =
-                        floor((self:GetWidth() - row_width) / 2) + 1
+                        floor((sw - row_width) / 2) + 1
 
                     local row_y =
                         (self.icon_height * row_i) +
@@ -660,7 +865,7 @@ local function ExternalAuraFrame_AddAura(self,uid,icon,count,duration,expiration
     if not count then count = 1 end
     if not uid then uid = icon end
 
-    if duration and not expiration then
+    if duration and not expiration and not (issecretvalue and issecretvalue(duration)) then
         -- imply expiration
         expiration = GetTime() + duration
     end
@@ -669,14 +874,16 @@ local function ExternalAuraFrame_AddAura(self,uid,icon,count,duration,expiration
     self:ArrangeButtons()
     self:UpdateVisibility()
 
-    return self.spellids[uid]
+    local key = (uid and not (issecretvalue and issecretvalue(uid))) and uid or nil
+    return key and self.spellids[key]
 end
 local function ExternalAuraFrame_RemoveAura(self,uid,icon)
     if not icon then return end
     if not uid then uid = icon end
 
-    if self.spellids[uid] then
-        self:HideButton(self.spellids[uid])
+    local key = (uid and not (issecretvalue and issecretvalue(uid))) and uid or nil
+    if key and self.spellids[key] then
+        self:HideButton(self.spellids[key])
         self:ArrangeButtons()
         self:UpdateVisibility()
     end
@@ -828,11 +1035,31 @@ function ele:Hide(f)
     if not self.enabled then return end
     if not f.Auras or not f.Auras.frames then return end
     for _,frame in pairs(f.Auras.frames) do
-        frame:Hide()
+        if frame.HideAllButtons then
+            frame:HideAllButtons()
+        else
+            frame:Hide()
+        end
     end
 end
 function ele:FactionUpdate(f)
     -- update each aura frame on this nameplate
+    if not self.enabled then return end
+    if not f.Auras or not f.Auras.frames then return end
+    for _,auras_frame in pairs(f.Auras.frames) do
+        auras_frame:FactionUpdate()
+        auras_frame:Update()
+    end
+end
+function ele:GainedTarget(f)
+    if not self.enabled then return end
+    if not f.Auras or not f.Auras.frames then return end
+    for _,auras_frame in pairs(f.Auras.frames) do
+        auras_frame:FactionUpdate()
+        auras_frame:Update()
+    end
+end
+function ele:LostTarget(f)
     if not self.enabled then return end
     if not f.Auras or not f.Auras.frames then return end
     for _,auras_frame in pairs(f.Auras.frames) do
@@ -861,6 +1088,8 @@ function ele:OnEnable()
     self:RegisterMessage('Show')
     self:RegisterMessage('Hide')
     self:RegisterMessage('FactionUpdate')
+    self:RegisterMessage('GainedTarget')
+    self:RegisterMessage('LostTarget')
     self:RegisterUnitEvent('UNIT_AURA')
 
     if AuraLib then

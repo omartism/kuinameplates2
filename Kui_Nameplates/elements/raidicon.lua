@@ -10,10 +10,14 @@ function addon.Nameplate.UpdateRaidIcon(f,show)
             -- don't show on the personal frame
             f.RaidIcon:Hide()
         else
-            local i = GetRaidTargetIndex(f.unit)
+            local i
+            local ok, res = pcall(GetRaidTargetIndex, f.unit)
+            if ok and res and not (issecretvalue and issecretvalue(res)) and res > 0 then
+                i = res
+            end
 
             if i then
-                SetRaidTargetIconTexture(f.RaidIcon,i)
+                pcall(SetRaidTargetIconTexture, f.RaidIcon, i)
                 f.RaidIcon:Show()
             else
                 f.RaidIcon:Hide()

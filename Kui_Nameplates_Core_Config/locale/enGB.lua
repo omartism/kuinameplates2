@@ -77,6 +77,7 @@ L.titles = {
     nameonly = 'Use name-only mode',
     nameonly_no_font_style = 'No text outline',
     nameonly_health_colour = 'Health colour',
+    health_text_nameonly = 'Health text',
     nameonly_damaged_friends = 'Damaged',
     nameonly_damaged_enemies = 'Damaged',
     nameonly_friends = 'Friendly NPCs',
@@ -202,6 +203,8 @@ L.titles = {
     frame_padding_y = 'Clickbox padding height',
 
     auras_enabled = 'Show auras',
+    auras_on_friends = 'Show on friendly frames',
+    auras_on_enemies = 'Show on enemy frames',
     auras_on_personal = 'Show on personal frame',
     auras_pulsate = 'Pulsate',
     auras_centre = 'Centre align',
@@ -319,6 +322,7 @@ L.tooltips = {
 
     nameonly_no_font_style = 'Hide text outline when in name-only mode',
     nameonly_health_colour = 'Partially colour text to represent health percentage',
+    health_text_nameonly = 'Show health text below the name in name-only mode',
     nameonly_target = 'Allow your target to remain in name-only mode',
     nameonly_all_enemies = 'Only applies to hostile NPCs',
     nameonly_combat_hostile = 'Note that this doesn\'t apply to training dummies or other units which don\'t have a threat table',
@@ -370,6 +374,8 @@ L.tooltips = {
     global_scale = 'Scale all nameplates by this amount (obeying the pixel grid)',
 
     auras_enabled = 'Buffs on friends, debuffs on enemies',
+    auras_on_friends = 'Show aura icons on friendly unit nameplates',
+    auras_on_enemies = 'Show aura icons on enemy unit nameplates',
     auras_on_personal = 'Show buffs on the personal resource display',
     auras_pulsate = 'Pulsate icons when they are about to expire',
     auras_show_all_self = 'Show all auras which you cast, rather than just those flagged as important by Blizzard',

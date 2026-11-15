@@ -7,11 +7,19 @@ function addon.Nameplate.UpdateClassification(f,on_show)
     f = f.parent
 
     local c = UnitClassification(f.unit)
+    if issecretvalue and issecretvalue(c) then c = nil end
+
+    local is_boss = (c == 'worldboss')
+    if not is_boss and UnitIsBossMob then
+        local ok, bm = pcall(UnitIsBossMob, f.unit)
+        if ok and bm then is_boss = true end
+    end
+
     f.state.minus = c == "minus"
     f.state.classification = c
 
     if f.elements.BossIcon then
-        if c == 'worldboss' then
+        if is_boss then
             f.BossIcon:Show()
         else
             f.BossIcon:Hide()

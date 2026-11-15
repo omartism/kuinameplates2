@@ -40,6 +40,13 @@ local addon = KuiNameplates
 local kui = LibStub('Kui-1.0')
 local ele = addon:NewElement('CastBar')
 local _,LibCC,UnitCastingInfo,UnitChannelInfo
+local UnitCastingDuration = _G['UnitCastingDuration']
+local UnitChannelDuration = _G['UnitChannelDuration']
+local UnitEmpoweredChannelDuration = _G['UnitEmpoweredChannelDuration']
+
+local DIRECTION_REMAINING = (Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.RemainingTime) or 1
+local DIRECTION_ELAPSED = (Enum and Enum.StatusBarTimerDirection and Enum.StatusBarTimerDirection.ElapsedTime) or 0
+local INTERPOLATION_IMMEDIATE = (Enum and Enum.StatusBarInterpolation and Enum.StatusBarInterpolation.Immediate) or nil
 
 -- castbar hide causes (first argument of CastBarHide)
 ele.HIDE_FRAME=0
@@ -49,34 +56,76 @@ ele.HIDE_SUCCESS=3
 
 -- cast bar update scripts #####################################################
 local function CastBarUpdate_Cast(self,elap)
-    self.parent.CastBar:SetValue(self.parent.CastBar:GetValue()+elap)
+    local val = self.parent.CastBar:GetValue()
+    if not val or (issecretvalue and issecretvalue(val)) then return end
+    self.parent.CastBar:SetValue(val+elap)
 end
 local function CastBarUpdate_Channel(self,elap)
-    self.parent.CastBar:SetValue(self.parent.CastBar:GetValue()-elap)
+    local val = self.parent.CastBar:GetValue()
+    if not val or (issecretvalue and issecretvalue(val)) then return end
+    self.parent.CastBar:SetValue(val-elap)
 end
 -- prototype additions #########################################################
 function addon.Nameplate.CastBarShow(f)
     f = f.parent
 
     if f.elements.CastBar then
-        local dur = (f.cast_state.end_time and f.cast_state.start_time and
-            not (issecretvalue and (issecretvalue(f.cast_state.end_time) or issecretvalue(f.cast_state.start_time))) and
-            (f.cast_state.end_time - f.cast_state.start_time)) or nil
-
-        if dur and dur > 0 then
-            f.CastBar:SetMinMaxValues(0, dur)
-
-            if f.cast_state.channel then
-                f.CastBar:SetValue(dur - (GetTime() - f.cast_state.start_time))
-                f.CastBarUpdateFrame:SetScript('OnUpdate', CastBarUpdate_Channel)
-            else
-                f.CastBar:SetValue(GetTime() - f.cast_state.start_time)
-                f.CastBarUpdateFrame:SetScript('OnUpdate', CastBarUpdate_Cast)
+        local timer_set = false
+        if f.CastBar.SetTimerDuration then
+            local u = f.cast_state.unit or f.unit
+            local durationObject
+            if u then
+                if f.cast_state.channel or f.cast_state.empowered then
+                    if f.cast_state.empowered and UnitEmpoweredChannelDuration then
+                        local ok, res = pcall(UnitEmpoweredChannelDuration, u)
+                        if ok then durationObject = res end
+                    end
+                    if not durationObject and UnitChannelDuration then
+                        local ok, res = pcall(UnitChannelDuration, u)
+                        if ok then durationObject = res end
+                    end
+                elseif UnitCastingDuration then
+                    local ok, res = pcall(UnitCastingDuration, u)
+                    if ok then durationObject = res end
+                end
             end
-        else
-            f.CastBar:SetMinMaxValues(0, 1)
-            f.CastBar:SetValue(1)
-            f.CastBarUpdateFrame:SetScript('OnUpdate', nil)
+
+            if durationObject then
+                local direction = (f.cast_state.channel and not f.cast_state.empowered) and DIRECTION_REMAINING or DIRECTION_ELAPSED
+                local ok = pcall(f.CastBar.SetTimerDuration, f.CastBar, durationObject, INTERPOLATION_IMMEDIATE, direction)
+                if ok then
+                    timer_set = true
+                    f.CastBar._has_timer_duration = true
+                    f.CastBarUpdateFrame:SetScript('OnUpdate', nil)
+                end
+            end
+        end
+
+        if not timer_set then
+            if f.CastBar._has_timer_duration then
+                f.CastBar._has_timer_duration = nil
+                pcall(f.CastBar.SetTimerDuration, f.CastBar, nil)
+            end
+
+            local dur = (f.cast_state.end_time and f.cast_state.start_time and
+                not (issecretvalue and (issecretvalue(f.cast_state.end_time) or issecretvalue(f.cast_state.start_time))) and
+                (f.cast_state.end_time - f.cast_state.start_time)) or nil
+
+            if dur and dur > 0 then
+                f.CastBar:SetMinMaxValues(0, dur)
+
+                if f.cast_state.channel then
+                    f.CastBar:SetValue(dur - (GetTime() - f.cast_state.start_time))
+                    f.CastBarUpdateFrame:SetScript('OnUpdate', CastBarUpdate_Channel)
+                else
+                    f.CastBar:SetValue(GetTime() - f.cast_state.start_time)
+                    f.CastBarUpdateFrame:SetScript('OnUpdate', CastBarUpdate_Cast)
+                end
+            else
+                f.CastBar:SetMinMaxValues(0, 1)
+                f.CastBar:SetValue(1)
+                f.CastBarUpdateFrame:SetScript('OnUpdate', nil)
+            end
         end
 
         f.CastBarUpdateFrame.duration = nil
@@ -100,6 +149,11 @@ function addon.Nameplate.CastBarHide(f,hide_cause,force)
     f.CastBarUpdateFrame:SetScript('OnUpdate',nil)
     f.CastBarUpdateFrame:Hide()
 
+    if f.CastBar and f.CastBar._has_timer_duration then
+        f.CastBar._has_timer_duration = nil
+        pcall(f.CastBar.SetTimerDuration, f.CastBar, nil)
+    end
+
     f.state.casting = nil
     wipe(f.cast_state)
 
@@ -121,9 +175,19 @@ function ele:Show(f)
     end
 
     if UnitChannelInfo(f.unit) then
-        local _,_,_,_,_,_,_,_,_,numStages = UnitChannelInfo(f.unit)
-        if numStages and not (issecretvalue and issecretvalue(numStages)) and numStages > 0 then
-            if kui.CLASSIC and not kui.FOREVER then return end
+        local is_empowered = false
+        if UnitEmpoweredChannelDuration then
+            local ok, dur = pcall(UnitEmpoweredChannelDuration, f.unit)
+            if ok and dur then is_empowered = true end
+        end
+        if not is_empowered then
+            local _,_,_,_,_,_,_,_,_,numStages = UnitChannelInfo(f.unit)
+            if not (issecretvalue and issecretvalue(numStages)) and numStages and numStages > 0 then
+                is_empowered = true
+            end
+        end
+
+        if is_empowered and (not kui.CLASSIC or kui.FOREVER) then
             self:CastStart('UNIT_SPELLCAST_EMPOWER_START',f,f.unit)
         else
             self:CastStart('UNIT_SPELLCAST_CHANNEL_START',f,f.unit)
@@ -137,18 +201,36 @@ end
 -- events ######################################################################
 function ele:CastStart(event,f,unit)
     local name,text,texture,startTime,endTime,guid,notInterruptible
-    local numStages
+    local numStages,spellId
     if event == 'UNIT_SPELLCAST_CHANNEL_START' or event == 'UNIT_SPELLCAST_EMPOWER_START' then
-        name,text,texture,startTime,endTime,_,notInterruptible,_,numStages = UnitChannelInfo(unit)
+        name,text,texture,startTime,endTime,_,notInterruptible,spellId,numStages = UnitChannelInfo(unit)
     else
-        name,text,texture,startTime,endTime,_,guid,notInterruptible = UnitCastingInfo(unit)
+        name,text,texture,startTime,endTime,_,guid,notInterruptible,spellId = UnitCastingInfo(unit)
     end
-    if not name then return end
+    if (not name or (issecretvalue and issecretvalue(name))) and spellId and not (issecretvalue and issecretvalue(spellId)) then
+        if C_Spell and C_Spell.GetSpellName then
+            local ok, sname = pcall(C_Spell.GetSpellName, spellId)
+            if ok and sname and not (issecretvalue and issecretvalue(sname)) then
+                name = sname
+            end
+        end
+    end
+    if (not texture or (issecretvalue and issecretvalue(texture))) and spellId and not (issecretvalue and issecretvalue(spellId)) then
+        if C_Spell and C_Spell.GetSpellTexture then
+            local ok, tex = pcall(C_Spell.GetSpellTexture, spellId)
+            if ok and tex and not (issecretvalue and issecretvalue(tex)) then
+                texture = tex
+            end
+        end
+    end
+    if not (issecretvalue and issecretvalue(name)) and not name then return end
 
     f.state.casting            = true
     f.cast_state.name          = text or name
     f.cast_state.icon          = texture
     f.cast_state.guid          = guid
+    f.cast_state.unit          = unit
+    f.cast_state.spellid       = spellId
     if (issecretvalue and issecretvalue(notInterruptible)) or notInterruptible == nil then
         f.cast_state.interruptible = true
     else
@@ -189,14 +271,20 @@ function ele:CastNotInterruptible(_,f)
     f.handler:CastBarShow()
 end
 function ele:CastUpdate(_,f,unit)
+    f.cast_state.unit = unit
     local startTime,endTime
-    if f.cast_state.channel then
+    if f.cast_state.channel or f.cast_state.empowered then
         _,_,_,startTime,endTime = UnitChannelInfo(unit)
     else
         _,_,_,startTime,endTime = UnitCastingInfo(unit)
     end
 
-    if not startTime or not endTime or (issecretvalue and (issecretvalue(startTime) or issecretvalue(endTime))) then
+    if (issecretvalue and (issecretvalue(startTime) or issecretvalue(endTime))) or (f.CastBar and f.CastBar.SetTimerDuration) then
+        f.handler:CastBarShow()
+        return
+    end
+
+    if not startTime or not endTime then
         return
     end
 
@@ -206,7 +294,7 @@ function ele:CastUpdate(_,f,unit)
     f.handler:CastBarShow()
 end
 function ele:UNIT_SPELLCAST_CHANNEL_STOP(_,f)
-    if not f.state.casting or not f.cast_state.channel then return end
+    if not f.state.casting or (not f.cast_state.channel and not f.cast_state.empowered) then return end
     f.handler:CastBarHide(ele.HIDE_STOP)
 end
 -- enable/disable per frame ####################################################
@@ -243,6 +331,10 @@ local function LibCC_ChannelStop(...)
 end
 -- register ####################################################################
 function ele:Initialise()
+    UnitCastingDuration = _G['UnitCastingDuration']
+    UnitChannelDuration = _G['UnitChannelDuration']
+    UnitEmpoweredChannelDuration = _G['UnitEmpoweredChannelDuration']
+
     if kui.CLASSIC and not kui.CATA and not kui.FOREVER then
         LibCC = LibStub('LibClassicCasterino',true)
         if not LibCC then return end

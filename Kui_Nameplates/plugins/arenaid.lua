@@ -8,7 +8,18 @@ local IsInInstance,UnitIsUnit,GetNumArenaOpponents =
 
 -- local functions #############################################################
 local function GetArenaID(unit)
-    for i=1,GetNumArenaOpponents() do
+    local num_opponents = 0
+    if GetNumArenaOpponents then
+        local ok, n = pcall(GetNumArenaOpponents)
+        if ok and n then num_opponents = n end
+    elseif C_PvP and C_PvP.GetNumArenaOpponents then
+        local ok, n = pcall(C_PvP.GetNumArenaOpponents)
+        if ok and n then num_opponents = n end
+    elseif GetNumArenaOpponentSpecs then
+        local ok, n = pcall(GetNumArenaOpponentSpecs)
+        if ok and n then num_opponents = n end
+    end
+    for i=1,num_opponents do
         if  UnitIsUnit(unit,'arena'..i) or
             UnitIsUnit(unit,'arenapet'..i)
         then

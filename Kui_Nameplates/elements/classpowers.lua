@@ -112,6 +112,7 @@ local FIRES_OF_JUSTICE_SPELL_ID=209785
 -- local functions #############################################################
 local function AuraUtil_IDPredicate(IDToFind,_,_,_,_,_,_,_,_,_,_,_,spellID)
     -- spell ID predicate for AuraUtil
+    if (issecretvalue and issecretvalue(spellID)) then return false end
     return spellID == IDToFind
 end
 local function PositionIcons()
@@ -331,13 +332,19 @@ local function PowerUpdate()
         animacharged = GetUnitChargedPowerPoints('player')
     end
 
-    if kui.CATA and power_type == 14 then
-        cur = GetComboPoints('player','target')
+    local is_combo = (power_type == Enum.PowerType.ComboPoints) or (power_type == 4) or (power_type == 14)
+    if is_combo and GetComboPoints then
+        local ok, cp = pcall(GetComboPoints, 'player', 'target')
+        if ok and cp and cp > 0 then
+            cur = cp
+        else
+            cur = UnitPower('player',power_type,true)
+        end
     else
         cur = UnitPower('player',power_type,true)
     end
 
-    if kui.CATA and class == 'DRUID' and form ~= 3 then
+    if (kui.CATA or kui.CLASSIC or kui.FOREVER) and class == 'DRUID' and form ~= 3 then
         cpf:Hide()
         return
     end

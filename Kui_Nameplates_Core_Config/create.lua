@@ -411,11 +411,13 @@ function nameonly:Initialise()
     local guild_text_players = self:CreateCheckBox('guild_text_players')
     local title_text_players = self:CreateCheckBox('title_text_players')
     local level_nameonly = self:CreateCheckBox('level_nameonly')
+    local health_text_nameonly = self:CreateCheckBox('health_text_nameonly')
     local vis_sep = self:CreateSeparator('nameonly_visibility_sep')
     local text_sep = self:CreateSeparator('nameonly_text_sep','text')
 
     nameonly_no_font_style.enabled = function(p) return p.nameonly end
     nameonly_health_colour.enabled = nameonly_no_font_style.enabled
+    health_text_nameonly.enabled = nameonly_no_font_style.enabled
     guild_text_npcs.enabled = nameonly_no_font_style.enabled
     guild_text_players.enabled = nameonly_no_font_style.enabled
     title_text_players.enabled = nameonly_no_font_style.enabled
@@ -470,6 +472,7 @@ function nameonly:Initialise()
     title_text_players:SetPoint('LEFT',guild_text_players,'RIGHT',190,0)
     guild_text_npcs:SetPoint('TOPLEFT',guild_text_players,'BOTTOMLEFT')
     level_nameonly:SetPoint('LEFT',guild_text_npcs,'RIGHT',190,0)
+    health_text_nameonly:SetPoint('TOPLEFT',guild_text_npcs,'BOTTOMLEFT')
 end
 -- frame sizes #################################################################
 function framesizes:Initialise()
@@ -543,6 +546,8 @@ end
 function auras:Initialise()
     local auras_enabled = self:CreateCheckBox('auras_enabled')
     local show_purge = self:CreateCheckBox('auras_show_purge')
+    local auras_on_friends = self:CreateCheckBox('auras_on_friends')
+    local auras_on_enemies = self:CreateCheckBox('auras_on_enemies')
     local auras_on_personal = self:CreateCheckBox('auras_on_personal')
     local auras_sort = self:CreateDropDown('auras_sort')
     local auras_pulsate = self:CreateCheckBox('auras_pulsate')
@@ -578,11 +583,14 @@ function auras:Initialise()
 
     auras_enabled:SetPoint('TOPLEFT',10,-17)
     show_purge:SetPoint('TOPLEFT',auras_enabled,'BOTTOMLEFT')
-    auras_on_personal:SetPoint('TOPLEFT',show_purge,'BOTTOMLEFT')
+    auras_on_friends:SetPoint('TOPLEFT',show_purge,'BOTTOMLEFT')
+    auras_on_enemies:SetPoint('TOPLEFT',auras_on_friends,'BOTTOMLEFT')
+    auras_on_personal:SetPoint('TOPLEFT',auras_on_enemies,'BOTTOMLEFT')
+
     auras_sort:SetPoint('LEFT',auras_enabled,'RIGHT',184,0)
-    auras_time_threshold:SetPoint('LEFT',auras_on_personal,'RIGHT',184,5)
-    auras_show_all_self:SetPoint('TOPLEFT',auras_on_personal,'BOTTOMLEFT')
-    auras_hide_all_other:SetPoint('TOPLEFT',auras_show_all_self,'BOTTOMLEFT')
+    auras_show_all_self:SetPoint('LEFT',show_purge,'RIGHT',184,0)
+    auras_hide_all_other:SetPoint('LEFT',auras_on_friends,'RIGHT',184,0)
+    auras_time_threshold:SetPoint('LEFT',auras_on_enemies,'RIGHT',184,5)
     auras_kslc_hint:SetPoint('TOP',0,-160)
 
     auras_icons_sep:SetPoint('TOP',auras_kslc_hint,'BOTTOM',0,-35)
@@ -897,6 +905,10 @@ function cvars:Initialise()
     -- nameplatePersonalShowWithTarget
     local pst = self:CreateCheckBox('cvar_personal_show_target')
     pst.enabled = sfn.enabled
+    -- nameplateMaxDistance
+    local md = self:CreateSlider('cvar_max_distance',0,41)
+    md:SetValueStep(1)
+    md.enabled = sfn.enabled
     -- nameplate{Other,Large}TopInset
     local ct = self:CreateSlider('cvar_clamp_top',-.1,.5)
     ct:SetValueStep(.01)
@@ -945,8 +957,9 @@ function cvars:Initialise()
     psc:SetPoint('TOPLEFT',psa,'BOTTOMLEFT',0,0)
     pst:SetPoint('TOPLEFT',psc,'BOTTOMLEFT',0,0)
 
-    ov:SetPoint('TOP',0,-330)
-    ct:SetPoint('TOPLEFT',10,-380)
+    md:SetPoint('TOPLEFT',pst,'BOTTOMLEFT',0,-45)
+    ov:SetPoint('LEFT',md,'RIGHT',20,0)
+    ct:SetPoint('TOPLEFT',md,'BOTTOMLEFT',0,-35)
     cb:SetPoint('LEFT',ct,'RIGHT',20,0)
     self_clamp_top:SetPoint('TOPLEFT',ct,'BOTTOMLEFT',0,-35)
     self_clamp_bottom:SetPoint('TOPLEFT',cb,'BOTTOMLEFT',0,-35)
