@@ -8,7 +8,7 @@
 local addon = KuiNameplates
 local kui = LibStub('Kui-1.0')
 local LSM = LibStub('LibSharedMedia-3.0')
-local KSL = LibStub('KuiSpellList-2.0')
+local KSL = LibStub('KuiSpellList-2.0', true)
 local core = KuiNameplatesCore --luacheck:globals KuiNameplatesCore
 
 -- associative tables used by config
@@ -63,7 +63,7 @@ local CreateStatusBar
 do
     local function FadeSpark(bar)
         local val,max = bar:GetValue(),select(2,bar:GetMinMaxValues())
-        if not val or not max or (issecretvalue and (issecretvalue(val) or issecretvalue(max))) then
+        if (issecretvalue and (issecretvalue(val) or issecretvalue(max))) or not val or not max then
             if bar.spark then bar.spark:Hide() end
             return
         end
@@ -493,10 +493,17 @@ end
 -- power bar ###################################################################
 do
     local function UpdatePowerBar(f,on_show)
-        if  f.state.personal and
-            f.state.power_type
-            and ((issecretvalue and issecretvalue(UnitPowerMax(f.unit,f.state.power_type))) or (UnitPowerMax(f.unit,f.state.power_type) or 0) > 0)
-        then
+        local show_power = false
+        if f.state.personal and f.state.power_type and not (issecretvalue and issecretvalue(f.state.power_type)) then
+            local ok, pmax = pcall(UnitPowerMax, f.unit, f.state.power_type)
+            if ok and not (issecretvalue and issecretvalue(pmax)) and pmax and pmax > 0 then
+                show_power = true
+            elseif ok and (issecretvalue and issecretvalue(pmax)) then
+                -- secret max: widget can display it, keep bar visible
+                show_power = true
+            end
+        end
+        if show_power then
             f.handler:EnableElement('PowerBar')
         else
             f.handler:DisableElement('PowerBar')
@@ -612,9 +619,14 @@ do
     local function GetClassColour(f)
         -- return adjusted class colour
         if not f.state.class and f.unit then
-            f.state.class = select(2,UnitClass(f.unit))
+            local _, cls = UnitClass(f.unit)
+            if issecretvalue and issecretvalue(cls) then
+                return 1, 1, 1
+            end
+            f.state.class = cls
         end
         if not f.state.class then return end
+        if (issecretvalue and issecretvalue(f.state.class)) then return 1, 1, 1 end
         if not CLASS_COLOURS then CLASS_COLOURS = {} end
         if not CLASS_COLOURS[f.state.class] then
             local r,g,b = kui.GetClassColour(f.state.class,2)
@@ -680,19 +692,21 @@ do
         elseif NAME_COLOUR_WHITE_IN_BAR_MODE and not f.IN_NAMEONLY then
             return
         else
-            -- NPCs; reaction colour
-            if f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction > 4 then
+            -- NPCs; reaction colour (issecretvalue first: reaction can be secret)
+            local react = f.state.reaction
+            local react_secret = issecretvalue and issecretvalue(react)
+            if not react_secret and react and react > 4 then
                 -- friendly
                 if NAME_COLOUR_NPC_FRIENDLY then
                     f.NameText:SetTextColor(unpack(NAME_COLOUR_NPC_FRIENDLY))
                 end
-            elseif f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction == 4 then
+            elseif not react_secret and react and react == 4 then
                 -- neutral
                 if NAME_COLOUR_NPC_NEUTRAL then
                     f.NameText:SetTextColor(unpack(NAME_COLOUR_NPC_NEUTRAL))
                 end
             else
-                -- hostile
+                -- hostile (or secret: default hostile)
                 if NAME_COLOUR_NPC_HOSTILE then
                     f.NameText:SetTextColor(unpack(NAME_COLOUR_NPC_HOSTILE))
                 end
@@ -1095,7 +1109,7 @@ end
 -- castbar #####################################################################
 do
     local CASTBAR_ENABLED,CASTBAR_HEIGHT,CASTBAR_COLOUR,CASTBAR_UNIN_COLOUR,
-          CASTBAR_SHOW_ICON,CASTBAR_SHOW_NAME,CASTBAR_SHOW_SHIELD,
+          CASTBAR_SHOW_ICON,CASTBAR_SHOW_NAME,CASTBAR_SHOW_SHIELD,CASTBAR_SHOW_TARGET,
           CASTBAR_NAME_VERTICAL_OFFSET,CASTBAR_ANIMATE,
           CASTBAR_ANIMATE_CHANGE_COLOUR,CASTBAR_SPACING,SHIELD_SIZE,
           CASTBAR_DETACH_HEIGHT,CASTBAR_DETACH_WIDTH,
@@ -1173,6 +1187,9 @@ do
         if CASTBAR_SHOW_NAME and f.SpellName then
             f.SpellName:Show()
         end
+        if CASTBAR_SHOW_TARGET and f.SpellTarget then
+            f.SpellTarget:Show()
+        end
 
         if FADE_AVOID_CASTING then
             plugin_fading:UpdateFrame(f)
@@ -1197,6 +1214,9 @@ do
 
             if f.SpellName then
                 f.SpellName:Hide()
+            end
+            if f.SpellTarget then
+                f.SpellTarget:Hide()
             end
             if f.SpellIcon then
                 f.SpellIcon:Hide()
@@ -1279,8 +1299,17 @@ do
         end
     end
     local function UpdateSpellNamePosition(f)
-        if not f.SpellName then return end
-        f.SpellName:SetPoint('TOP',f.CastBar.bg,'BOTTOM',0,CASTBAR_NAME_VERTICAL_OFFSET)
+        -- spell name left half, target name right half of one row below the bar
+        if f.SpellName then
+            f.SpellName:ClearAllPoints()
+            f.SpellName:SetPoint('TOPLEFT', f.CastBar.bg, 'BOTTOMLEFT', 0, CASTBAR_NAME_VERTICAL_OFFSET)
+            f.SpellName:SetPoint('TOPRIGHT', f.CastBar.bg, 'BOTTOM', 0, CASTBAR_NAME_VERTICAL_OFFSET)
+        end
+        if f.SpellTarget then
+            f.SpellTarget:ClearAllPoints()
+            f.SpellTarget:SetPoint('TOPLEFT', f.CastBar.bg, 'BOTTOM', 0, CASTBAR_NAME_VERTICAL_OFFSET)
+            f.SpellTarget:SetPoint('TOPRIGHT', f.CastBar.bg, 'BOTTOMRIGHT', 0, CASTBAR_NAME_VERTICAL_OFFSET)
+        end
     end
     local function UpdateCastbarSize(f)
         -- update castbar position and size to match config
@@ -1390,9 +1419,17 @@ do
     local function CreateSpellName(f)
         local spellname = CreateFontString(f.CastBar,FONT_SIZE_SMALL)
         spellname:SetWordWrap(false)
+        spellname:SetJustifyH('LEFT')
         spellname:Hide()
 
         f.handler:RegisterElement('SpellName', spellname)
+    end
+    local function CreateSpellTarget(f)
+        local spelltarget = CreateFontString(f.CastBar,FONT_SIZE_SMALL)
+        spelltarget:SetWordWrap(false)
+        spelltarget:SetJustifyH('RIGHT')
+        spelltarget:Hide()
+        f.handler:RegisterElement('SpellTarget', spelltarget)
     end
     local function CreateAnimGroup(f)
         -- bar highlight texture
@@ -1432,6 +1469,9 @@ do
         -- check if we need to create extra elements to support configuration
         if CASTBAR_SHOW_NAME and not f.SpellName then
             CreateSpellName(f)
+        end
+        if CASTBAR_SHOW_TARGET and not f.SpellTarget then
+            CreateSpellTarget(f)
         end
         if CASTBAR_SHOW_ICON and not f.SpellIcon then
             CreateSpellIcon(f)
@@ -1481,6 +1521,7 @@ do
         CASTBAR_UNIN_COLOUR = self.profile.castbar_unin_colour
         CASTBAR_SHOW_ICON = self.profile.castbar_icon
         CASTBAR_SHOW_NAME = self.profile.castbar_name
+        CASTBAR_SHOW_TARGET = self.profile.castbar_show_target
         CASTBAR_SHOW_SHIELD = self.profile.castbar_shield
         CASTBAR_NAME_VERTICAL_OFFSET = ScaleTextOffset(self.profile.castbar_name_vertical_offset)
         CASTBAR_ANIMATE = self.profile.castbar_animate
@@ -1577,7 +1618,17 @@ do
         icon:SetPoint(POINT_ASSOC[RAID_ICON_POINT],
             RAID_ICON_X,RAID_ICON_Y)
     end
+    -- shared with elements/raidicon.lua for native icon adoption
+    function core:InitRaidIcon(icon)
+        Init(icon)
+    end
     function core:CreateRaidIcon(f)
+        -- kui.FOREVER: prefer Blizzard's native raid icon (C-driven, immune
+        -- to secret-masked GetRaidTargetIndex); fall back to a manual texture
+        -- when none is found (see elements/raidicon.lua)
+        if f.handler and f.handler:TryAdoptNativeRaidIcon() then
+            return
+        end
         local raidicon = f:CreateTexture(nil,'ARTWORK',nil,6)
         raidicon:SetTexture('interface/targetingframe/ui-raidtargetingicons')
         raidicon:Hide()
@@ -1602,6 +1653,11 @@ do
             if f.RaidIcon then
                 if SHOW_RAID_ICON then
                     Init(f.RaidIcon)
+                    -- refresh immediately so toggling the option takes
+                    -- effect without waiting for re-show/RAID_TARGET_UPDATE
+                    if f:IsShown() and f.handler then
+                        f.handler:UpdateRaidIcon()
+                    end
                 else
                     f.RaidIcon:Hide()
                 end
@@ -1794,29 +1850,76 @@ do
             button.hl = hl
         end
 
+        if frame.__core and not button.purge_border then
+            -- kui.FOREVER: crisp 2px red border for self-cast purgeable buffs,
+            -- drawn from 4 solid edge textures (no stretched art asset)
+            local border = {}
+            for _, edge in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
+                local tex = button:CreateTexture(nil,'ARTWORK',nil,3)
+                tex:SetTexture('interface/buttons/white8x8')
+                tex:SetVertexColor(1,.2,.2,1)
+                tex:Hide()
+                border[edge] = tex
+            end
+            border.TOP:SetPoint('TOPLEFT',button,'TOPLEFT',0,0)
+            border.TOP:SetPoint('TOPRIGHT',button,'TOPRIGHT',0,0)
+            border.TOP:SetHeight(2)
+            border.BOTTOM:SetPoint('BOTTOMLEFT',button,'BOTTOMLEFT',0,0)
+            border.BOTTOM:SetPoint('BOTTOMRIGHT',button,'BOTTOMRIGHT',0,0)
+            border.BOTTOM:SetHeight(2)
+            border.LEFT:SetPoint('TOPLEFT',button,'TOPLEFT',0,0)
+            border.LEFT:SetPoint('BOTTOMLEFT',button,'BOTTOMLEFT',0,0)
+            border.LEFT:SetWidth(2)
+            border.RIGHT:SetPoint('TOPRIGHT',button,'TOPRIGHT',0,0)
+            border.RIGHT:SetPoint('BOTTOMRIGHT',button,'BOTTOMRIGHT',0,0)
+            border.RIGHT:SetWidth(2)
+
+            button.purge_border = border
+        end
+
         core.AurasButton_SetFont(button)
+    end
+    local function HidePurgeBorder(button)
+        if button.purge_border then
+            for _, edge in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
+                button.purge_border[edge]:Hide()
+            end
+        end
     end
     function core.Auras_PostDisplayAuraButton(frame,button)
         if not frame.__core then return end
         if not button.hl then return end
 
-        if frame.purge or button.can_purge then
-            button.hl:SetVertexColor(1,.2,.2,.8)
-            button.hl:Show()
+        -- kui.FOREVER: red border on self-cast purgeable buffs only; buffs
+        -- placed by others keep the default black backdrop
+        if (frame.purge or button.can_purge) and button.caster_is_self ~= false then
+            button.hl:Hide()
+            if button.purge_border then
+                for _, edge in ipairs({ 'TOP', 'BOTTOM', 'LEFT', 'RIGHT' }) do
+                    button.purge_border[edge]:Show()
+                end
+            end
         elseif AURAS_HIGHLIGHT_OTHER and not button.own then
             button.hl:SetVertexColor(.4,1,.2,.8)
             button.hl:Show()
+            HidePurgeBorder(button)
         else
             button.hl:Hide()
+            HidePurgeBorder(button)
+        end
+        if button.bg then
+            button.bg:SetVertexColor(0,0,0,1)
         end
     end
     function core.Auras_PostUpdateAuraFrame(frame)
         -- maintain auraframe height corresponding to #visible buttons
         if not frame.__core then return end
         if frame.visible and frame.visible > 0 then
+            local per_row = frame.num_per_row or (frame.max and frame.rows and floor(frame.max / frame.rows)) or 5
+            if per_row <= 0 then per_row = 5 end
             frame:SetHeight(
                 ceil(frame.size*frame.squareness) *
-                ceil(frame.visible / (frame.max / frame.rows))
+                ceil(frame.visible / per_row)
             )
         end
     end
@@ -1829,17 +1932,17 @@ do
 
         if frame.purge then
             -- force hide if excluded by spell list
-            if (valid_spellid and KSL:SpellExcluded(valid_spellid)) or
-               (valid_name and KSL:SpellExcluded(valid_name))
+            if KSL and ((valid_spellid and KSL:SpellExcluded(valid_spellid)) or
+               (valid_name and KSL:SpellExcluded(valid_name)))
             then
                 return 1
             end
         else
             -- force show if included by spell list
-            if  ((valid_spellid and KSL:SpellIncludedAll(valid_spellid)) or
+            if KSL and (((valid_spellid and KSL:SpellIncludedAll(valid_spellid)) or
                  (valid_name and KSL:SpellIncludedAll(valid_name))) or
                 (own and ((valid_spellid and KSL:SpellIncludedOwn(valid_spellid)) or
-                 (valid_name and KSL:SpellIncludedOwn(valid_name))))
+                 (valid_name and KSL:SpellIncludedOwn(valid_name)))))
             then
                 return 2
             end
@@ -1850,15 +1953,15 @@ do
             end
 
             -- force hide if excluded by spell list, as above
-            if (valid_spellid and KSL:SpellExcluded(valid_spellid)) or
-               (valid_name and KSL:SpellExcluded(valid_name))
+            if KSL and ((valid_spellid and KSL:SpellExcluded(valid_spellid)) or
+               (valid_name and KSL:SpellExcluded(valid_name)))
             then
                 return 1
             end
 
-            if AURAS_SHOW_ALL_SELF or AURAS_HIDE_ALL_OTHER then
+            if AURAS_SHOW_ALL_SELF or AURAS_HIDE_ALL_OTHER or kui.CLASSIC or kui.FOREVER then
                 if own then
-                    if AURAS_SHOW_ALL_SELF then
+                    if AURAS_SHOW_ALL_SELF or kui.CLASSIC or kui.FOREVER then
                         -- show all casts from the player
                         return 2
                     end
@@ -2523,8 +2626,11 @@ function core:InitialiseElements()
     }
 
     local class = select(2,UnitClass('player'))
-    if self.profile['classpowers_colour_'..strlower(class)] then
-        self.ClassPowers.colours[class] = self.profile['classpowers_colour_'..strlower(class)]
+    if class then
+        local key = 'classpowers_colour_'..strlower(class)
+        if self.profile[key] then
+            self.ClassPowers.colours[class] = self.profile[key]
+        end
     end
 
     local plugin_pb = addon:GetPlugin('PowerBar')

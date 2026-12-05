@@ -42,11 +42,13 @@ local function UpdateFrame_OnUpdate(self,elap)
 end
 -- messages ####################################################################
 function mod:Show(f)
+    if not f or type(f) ~= 'table' then return end
     Frame_UpdateCombat(f)
     Frame_UpdateAttackable(f)
 end
 -- events ######################################################################
 function mod:Event(event,f)
+    if not f or type(f) ~= 'table' then return end
     Frame_Check(f,(event == 'UNIT_FACTION'))
 end
 -- register ####################################################################

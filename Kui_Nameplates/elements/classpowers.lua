@@ -776,7 +776,9 @@ function ele:UPDATE_SHAPESHIFT_FORM()
 end
 function ele:Paladin_WatchFiresOfJustice(_,unit)
     -- TODO it would definitely be more efficient to watch the combat log for this
-    if AuraUtil.FindAura(AuraUtil_IDPredicate,unit,nil,FIRES_OF_JUSTICE_SPELL_ID) then
+    -- pcall: AuraUtil.FindAura walks C_UnitAuras which Lua-errors when secret while tainted (12.x)
+    local ok, found = pcall(AuraUtil.FindAura, AuraUtil_IDPredicate, unit, nil, FIRES_OF_JUSTICE_SPELL_ID)
+    if ok and found then
         highlight_at = 2
     else
         highlight_at = 3

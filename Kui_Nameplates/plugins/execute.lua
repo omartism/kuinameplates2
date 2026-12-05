@@ -155,6 +155,7 @@ function mod:HealthColourChange(f,caller)
 end
 -- events ######################################################################
 function mod:UNIT_HEALTH(_,f)
+    if not f or type(f) ~= 'table' or not f.state then return end
     self:HealthColourChange(f)
 end
 function mod:PLAYER_SPECIALIZATION_CHANGED()

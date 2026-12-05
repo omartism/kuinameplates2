@@ -6,22 +6,34 @@
 -- Create base frame and hook scripts
 --------------------------------------------------------------------------------
 local addon = KuiNameplates
+local kui = LibStub('Kui-1.0')
+
 local function UnitFrame_OnShow(self)
     -- hide blizzard nameplate frames
     if addon.debug_units then
         addon:print('default unit frame shown',self:GetParent():GetName())
     end
-    if self:GetParent().kui and self:GetParent().kui:IsShown() then
+    if addon.USE_BLIZZARD_PERSONAL and self.unit and UnitIsUnit(self.unit,'player') then
+        return
+    end
+    if self:GetParent().kui then
         self:Hide()
+        self:SetAlpha(0)
     end
 end
+addon.UnitFrame_OnShow = UnitFrame_OnShow
+
 local function FrameOnHide(self)
     self.kui.handler:OnHide()
 end
 function addon.NamePlateDriverFrame_AcquireUnitFrame(_,frame)
-    if frame and frame.UnitFrame and not (frame.UnitFrame.IsForbidden and frame.UnitFrame:IsForbidden()) and not frame.UnitFrame.kui then
-        frame.UnitFrame.kui = true
-        frame.UnitFrame:HookScript('OnShow',UnitFrame_OnShow)
+    if frame and frame.UnitFrame and not (frame.UnitFrame.IsForbidden and frame.UnitFrame:IsForbidden()) then
+        if not frame.UnitFrame.kui then
+            frame.UnitFrame.kui = true
+            frame.UnitFrame:HookScript('OnShow',UnitFrame_OnShow)
+        end
+        frame.UnitFrame:Hide()
+        frame.UnitFrame:SetAlpha(0)
     end
 end
 function addon:HookNameplate(parent)
@@ -53,7 +65,6 @@ function addon:HookNameplate(parent)
     end
 
     if parent.UnitFrame then
-        -- XXX holdover for 8.3.x/9.x cross-compatibility
         self.NamePlateDriverFrame_AcquireUnitFrame(nil,parent)
     end
 

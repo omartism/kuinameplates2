@@ -75,7 +75,7 @@ function addon:GetActiveNameplateForUnit(unit)
     if f and f.unit and f:IsShown() then return f end
 end
 function addon:GetNameplateForGuid(guid)
-    if not guid or (issecretvalue and issecretvalue(guid)) then return end
+    if (issecretvalue and issecretvalue(guid)) or not guid then return end
     for _,f in self:Frames() do
         if f.unit and f.guid and not (issecretvalue and issecretvalue(f.guid)) and f.guid == guid and f:IsShown() then
             return f
@@ -96,7 +96,9 @@ function addon:NAME_PLATE_UNIT_ADDED(unit)
     if not ok or not f or not f.kui then return end
 
     if addon.debug_units then
-        self:print('unit |cff88ff88added|r: '..unit..' ('..UnitName(unit)..')')
+        local uname = UnitName(unit)
+        if issecretvalue and issecretvalue(uname) then uname = '<secret>' end
+        self:print('unit |cff88ff88added|r: '..tostring(unit)..' ('..tostring(uname)..')')
     end
 
     if self.USE_BLIZZARD_PERSONAL and UnitIsUnit(unit,'player') then
@@ -109,7 +111,12 @@ function addon:NAME_PLATE_UNIT_ADDED(unit)
     end
 
     if f.UnitFrame then
+        if not f.UnitFrame.kui and self.UnitFrame_OnShow then
+            f.UnitFrame.kui = true
+            f.UnitFrame:HookScript('OnShow', self.UnitFrame_OnShow)
+        end
         f.UnitFrame:Hide()
+        f.UnitFrame:SetAlpha(0)
 
         if f.UnitFrame.WidgetContainer then
             -- reparent widget container (xp bars, that thing in bastion...)
@@ -124,7 +131,9 @@ function addon:NAME_PLATE_UNIT_REMOVED(unit)
     if not f then return end
 
     if addon.debug_units then
-        self:print('unit |cffff8888removed|r: '..unit..' ('..f.state.name..')')
+        local sname = f.state.name
+        if issecretvalue and issecretvalue(sname) then sname = '<secret>' end
+        self:print('unit |cffff8888removed|r: '..tostring(unit)..' ('..tostring(sname)..')')
     end
     f.handler:OnHide()
 end
@@ -240,13 +249,38 @@ local function OnEvent(self,event,...)
         end
     end
     -- hide default unit frames
-    if NamePlateDriverFrame and NamePlateDriverFrame.AcquireUnitFrame then
-        hooksecurefunc(NamePlateDriverFrame,'AcquireUnitFrame',self.NamePlateDriverFrame_AcquireUnitFrame)
+    if NamePlateDriverFrame then
+        if NamePlateDriverFrame.AcquireUnitFrame then
+            hooksecurefunc(NamePlateDriverFrame,'AcquireUnitFrame',self.NamePlateDriverFrame_AcquireUnitFrame)
+        end
+        if NamePlateDriverFrame.OnNamePlateAdded then
+            hooksecurefunc(NamePlateDriverFrame,'OnNamePlateAdded',function(_, unit)
+                if not unit then return end
+                if self.USE_BLIZZARD_PERSONAL and UnitIsUnit(unit,'player') then return end
+                local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
+                if ok and plate and plate.UnitFrame then
+                    if not plate.UnitFrame.kui and self.UnitFrame_OnShow then
+                        plate.UnitFrame.kui = true
+                        plate.UnitFrame:HookScript('OnShow', self.UnitFrame_OnShow)
+                    end
+                    plate.UnitFrame:Hide()
+                    plate.UnitFrame:SetAlpha(0)
+                end
+            end)
+        end
     end
     if C_NamePlate and C_NamePlate.GetNamePlates then
         for _, plate in ipairs(C_NamePlate.GetNamePlates()) do
             if not plate.kui then
                 self:NAME_PLATE_CREATED(plate)
+            end
+            if plate.UnitFrame then
+                if not plate.UnitFrame.kui and self.UnitFrame_OnShow then
+                    plate.UnitFrame.kui = true
+                    plate.UnitFrame:HookScript('OnShow', self.UnitFrame_OnShow)
+                end
+                plate.UnitFrame:Hide()
+                plate.UnitFrame:SetAlpha(0)
             end
             local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
             if unit then

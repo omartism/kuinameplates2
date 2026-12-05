@@ -19,9 +19,13 @@ messages.__index = messages
 -------------------------------------------------------------- debug helpers --
 local function TableToString(tbl)
     if type(tbl) ~= 'table' then return end
-    if type(tbl.state) == 'table' and type(tbl.state.name) == 'string' then
+    if type(tbl.state) == 'table' then
+        local sname = tbl.state.name
+        if (issecretvalue and issecretvalue(sname)) or type(sname) ~= 'string' then
+            return 'frame:<secret>'
+        end
         -- assuming KNP frame
-        return 'frame:`'..tbl.state.name..'`'
+        return 'frame:`'..sname..'`'
     elseif type(tbl.name) == 'string' then
         -- assuming KNP plugin
         return 'table:'..tbl.name
@@ -148,7 +152,7 @@ local function DispatchEventToListeners(event,unit,unit_frame,...)
     --@end-debug@
 
     for _,listener_tbl in ipairs(event_index[event]) do
-        local table,func = unpack(listener_tbl)
+        local table,func,unit_only = unpack(listener_tbl)
 
         -- resolve function...
         if type(func) == 'string' and type(table[func]) == 'function' then
@@ -161,7 +165,7 @@ local function DispatchEventToListeners(event,unit,unit_frame,...)
         if type(func) == 'function' then
             if unit_frame then
                 func(table,event,unit_frame,unit,...)
-            else
+            elseif not unit_only then
                 func(table,event,...)
             end
 
@@ -315,7 +319,7 @@ function messages.RegisterEvent(table,event,func,unit_only)
     -- does unregistering work correctly?
     if pluginHasEvent(table,event) then return end
 
-    local insert_tbl = { table, func }
+    local insert_tbl = { table, func, unit_only }
     event_index[event] = event_index[event] or {}
 
     -- insert by priority

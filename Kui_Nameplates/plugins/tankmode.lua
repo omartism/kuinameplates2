@@ -69,6 +69,7 @@ function mod:SetForceOffTank(b)
 end
 -- messages ####################################################################
 function mod:Show(f)
+    if not f or type(f) ~= 'table' or not f.unit then return end
     if not UnitIsPlayer(f.unit) and not UnitPlayerControlled(f.unit) then
         self:UNIT_THREAT_LIST_UPDATE(nil,f,f.unit)
     end
@@ -102,6 +103,7 @@ end
 -- events ######################################################################
 function mod:UNIT_THREAT_LIST_UPDATE(_,f,unit)
     if not self.enabled then return end
+    if not f or type(f) ~= 'table' or not f.state then return end
     if unit == 'player' or
         UnitIsUnit('player',unit) or
         UnitIsFriend('player',unit)
@@ -112,7 +114,7 @@ function mod:UNIT_THREAT_LIST_UPDATE(_,f,unit)
     f.state.tank_mode_offtank = nil
 
     local status = UnitThreatSituation('player',unit)
-    if not status or (issecretvalue and issecretvalue(status)) or status < 3 then
+    if (issecretvalue and issecretvalue(status)) or not status or status < 3 then
         -- player isn't tanking; get current target
         local tank_unit = unit..'target'
 

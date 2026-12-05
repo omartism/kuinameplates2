@@ -4,7 +4,12 @@ local ele = addon:NewElement('AbsorbBar')
 -- prototype additions #########################################################
 function addon.Nameplate.UpdateAbsorb(f)
     f = f.parent
-    f.state.absorbs = UnitGetTotalAbsorbs(f.unit) or 0
+    local absorbs = UnitGetTotalAbsorbs(f.unit)
+    if issecretvalue and issecretvalue(absorbs) then
+        f.state.absorbs = absorbs
+    else
+        f.state.absorbs = absorbs or 0
+    end
 
     if f.elements.AbsorbBar then
         local is_secret = issecretvalue and (issecretvalue(f.state.absorbs) or issecretvalue(f.state.health_max))
@@ -36,6 +41,7 @@ function ele:Show(f)
 end
 -- events ######################################################################
 function ele:AbsorbEvent(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdateAbsorb()
 end
 -- enable/disable per frame ####################################################

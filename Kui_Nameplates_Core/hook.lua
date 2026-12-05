@@ -58,7 +58,8 @@ function core:Show(f)
         end
     end
     f.state.friend = is_friend
-    f.state.class = select(2,UnitClass(f.unit))
+    local _, cls = UnitClass(f.unit)
+    f.state.class = (issecretvalue and issecretvalue(cls)) and nil or cls
     local pok, is_player = pcall(UnitIsPlayer, f.unit)
     f.state.player = pok and not (issecretvalue and issecretvalue(is_player)) and is_player or false
 
@@ -299,11 +300,14 @@ do
         return UnitAffectingCombat(f.unit) and 1
     end, 23 }
     fade_rules.fade_neutral_enemy = { function(f)
-        return f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction == 4 and
-               UnitCanAttack('player',f.unit) and -1
+        local react = f.state.reaction
+        if (issecretvalue and issecretvalue(react)) or not react then return end
+        return react == 4 and UnitCanAttack('player',f.unit) and -1
     end, 25 }
     fade_rules.fade_friendly_npc = { function(f)
-        if  f.state.reaction and not (issecretvalue and issecretvalue(f.state.reaction)) and f.state.reaction >= 4 and
+        local react = f.state.reaction
+        if (issecretvalue and issecretvalue(react)) or not react then return end
+        if react >= 4 and
             not UnitIsPlayer(f.unit) and
             -- (^ this can't use the layout's state helper)
             not UnitCanAttack('player',f.unit)

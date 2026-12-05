@@ -4,7 +4,13 @@ local ele = addon:NewElement('NameText')
 -- prototype additions #########################################################
 function addon.Nameplate.UpdateName(f)
     f = f.parent
-    f.state.name = UnitName(f.unit) or ''
+    local uname = UnitName(f.unit)
+    -- SetText(secret) is widget-safe, but `or ''` truthiness on secret throws: guard first
+    if issecretvalue and issecretvalue(uname) then
+        f.state.name = uname
+    else
+        f.state.name = uname or ''
+    end
 
     if f.elements.NameText then
         f.NameText:SetText(f.state.name)
@@ -16,6 +22,7 @@ function ele:Show(f)
 end
 -- events ######################################################################
 function ele:UNIT_NAME_UPDATE(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdateName()
 end
 -- register ####################################################################

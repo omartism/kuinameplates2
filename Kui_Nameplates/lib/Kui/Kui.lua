@@ -286,12 +286,88 @@ kui.GetUnitColour = function(unit, str)
         return {r=r,g=g,b=b}
     end
 end
+kui.GetCreatureDifficultyColor = function(level, unit)
+    if (issecretvalue and issecretvalue(level)) then
+        return { r = 1, g = 1, b = 1 }
+    end
+
+    local num_level = tonumber(level) or level
+    if not (issecretvalue and issecretvalue(num_level)) and type(num_level) == 'number' then
+        if num_level <= 0 or num_level == -1 then
+            return (QuestDifficultyColors and QuestDifficultyColors["impossible"]) or { r = 1.00, g = 0.10, b = 0.10 }
+        end
+    elseif not level or level == '??' then
+        return (QuestDifficultyColors and QuestDifficultyColors["impossible"]) or { r = 1.00, g = 0.10, b = 0.10 }
+    end
+
+    -- Classic Era / Forever world rules calculation
+    if kui.CLASSIC or kui.FOREVER then
+        local playerLevel = UnitLevel('player')
+        local num_pLevel = tonumber(playerLevel) or playerLevel
+        if not (issecretvalue and issecretvalue(num_level)) and not (issecretvalue and issecretvalue(num_pLevel)) and
+           type(num_level) == 'number' and type(num_pLevel) == 'number' and num_pLevel > 0 and num_level > 0
+        then
+            local levelDiff = num_level - num_pLevel
+            if levelDiff >= 5 then
+                return (QuestDifficultyColors and QuestDifficultyColors["impossible"]) or { r = 1.00, g = 0.10, b = 0.10 }
+            elseif levelDiff >= 3 then
+                return (QuestDifficultyColors and QuestDifficultyColors["verydifficult"]) or { r = 1.00, g = 0.50, b = 0.25 }
+            elseif levelDiff >= -2 then
+                return (QuestDifficultyColors and QuestDifficultyColors["difficult"]) or { r = 1.00, g = 1.00, b = 0.00 }
+            else
+                -- Zero Difference (ZD) threshold for Green vs Gray in Classic Era
+                local zd
+                if num_pLevel <= 7 then zd = 5
+                elseif num_pLevel <= 9 then zd = 6
+                elseif num_pLevel <= 11 then zd = 7
+                elseif num_pLevel <= 15 then zd = 8
+                elseif num_pLevel <= 19 then zd = 9
+                elseif num_pLevel <= 29 then zd = 11
+                elseif num_pLevel <= 39 then zd = 12
+                elseif num_pLevel <= 44 then zd = 13
+                elseif num_pLevel <= 49 then zd = 14
+                elseif num_pLevel <= 54 then zd = 15
+                elseif num_pLevel <= 59 then zd = 16
+                else zd = 17
+                end
+
+                if -levelDiff < zd then
+                    return (QuestDifficultyColors and QuestDifficultyColors["standard"]) or { r = 0.25, g = 0.75, b = 0.25 }
+                else
+                    return (QuestDifficultyColors and QuestDifficultyColors["trivial"]) or { r = 0.50, g = 0.50, b = 0.50 }
+                end
+            end
+        end
+    end
+
+    -- Retail fallback
+    if GetCreatureDifficultyColor then
+        local ok, col = pcall(GetCreatureDifficultyColor, num_level or level)
+        if ok and col and col.r and col.g and col.b then return col end
+    end
+    if GetQuestDifficultyColor then
+        local ok, col = pcall(GetQuestDifficultyColor, num_level or level)
+        if ok and col and col.r and col.g and col.b then return col end
+    end
+
+    return { r = 1, g = 1, b = 1 }
+end
 kui.UnitLevel = function(unit, long, real)
     local level
-    if kui.CLASSIC and not kui.FOREVER then
-        level = UnitLevel(unit) or 0
+    if kui.CLASSIC or kui.FOREVER then
+        local raw = UnitLevel(unit)
+        if issecretvalue and issecretvalue(raw) then
+            level = raw
+        else
+            level = raw or 0
+        end
     else
-        level = real and UnitLevel(unit) or (UnitEffectiveLevel and UnitEffectiveLevel(unit)) or UnitLevel(unit) or 0
+        local raw = real and UnitLevel(unit) or (UnitEffectiveLevel and UnitEffectiveLevel(unit)) or UnitLevel(unit)
+        if issecretvalue and issecretvalue(raw) then
+            level = raw
+        else
+            level = raw or 0
+        end
     end
 
     if issecretvalue and issecretvalue(level) then
@@ -300,7 +376,7 @@ kui.UnitLevel = function(unit, long, real)
 
     local classification = UnitClassification(unit)
     local is_secret_class = issecretvalue and issecretvalue(classification)
-    local diff = GetQuestDifficultyColor(level <= 0 and 999 or level)
+    local diff = kui.GetCreatureDifficultyColor(level, unit)
 
     if not is_secret_class and ct[classification] then
         classification = long and ct[classification][2] or ct[classification][1]
@@ -362,7 +438,7 @@ kui.CreateFontString = function(parent, args)
 end
 -- generic helpers #############################################################
 kui.num = function(num) -- TODO needs locale
-    if not num or (issecretvalue and issecretvalue(num)) then return end
+    if (issecretvalue and issecretvalue(num)) or not num then return end
     if num < THOUSAND then
         return floor(num)
     elseif num >= TRILLION then
@@ -376,7 +452,7 @@ kui.num = function(num) -- TODO needs locale
     end
 end
 kui.FormatTime = function(s)
-    if not s or (issecretvalue and issecretvalue(s)) then return '', 0 end
+    if (issecretvalue and issecretvalue(s)) or not s then return '', 0 end
     if s > 86400 then
         -- days
         return ceil(s/86400) .. 'd', s%86400

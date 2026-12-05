@@ -36,7 +36,7 @@ local function TooltipWrapper(unit,func)
     return r
 end
 local function TooltipScan_ProgressText(text)
-    if not text or (issecretvalue and issecretvalue(text)) then return end
+    if (issecretvalue and issecretvalue(text)) or not text then return end
     -- look for lines matching A/B
     local a,b=text:match('(%d+)/(%d+)')
     a,b=tonumber(a),tonumber(b)

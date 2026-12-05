@@ -237,6 +237,7 @@ L.titles = {
     castbar_showpersonal = 'On personal',
     castbar_icon = 'Spell icon',
     castbar_name = 'Spell name',
+    castbar_show_target = 'Target name',
     castbar_shield = 'Uninterruptible shield',
     castbar_showall = 'On all nameplates',
     castbar_showfriend = 'Friendly',

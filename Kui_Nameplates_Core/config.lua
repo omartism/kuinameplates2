@@ -47,7 +47,7 @@ local function SafeGetCVar(cvar)
     elseif GetCVarDefault then
         val = GetCVarDefault(cvar)
     end
-    if val == nil then
+    if (issecretvalue and issecretvalue(val)) or val == nil then
         if C_CVar and C_CVar.GetCVar then
             val = C_CVar.GetCVar(cvar)
         elseif GetCVar then
@@ -58,7 +58,7 @@ local function SafeGetCVar(cvar)
 end
 local function SafeGetCVarBool(cvar, default)
     local val = SafeGetCVar(cvar)
-    if val == nil then return default end
+    if (issecretvalue and issecretvalue(val)) or val == nil then return default end
     return val == "1" or val == 1 or val == true
 end
 local function SafeGetCVarNumber(cvar, default)
@@ -241,6 +241,7 @@ local default_config = {
     castbar_showpersonal = false,
     castbar_icon = true,
     castbar_name = true,
+    castbar_show_target = true,
     castbar_shield = true,
     castbar_shield_size = 16,
     castbar_showall = true,
@@ -677,6 +678,7 @@ configChanged.castbar_unin_colour = configChangedCastBar
 configChanged.castbar_icon = configChangedCastBar
 configChanged.castbar_name = configChangedCastBar
 configChanged.castbar_shield = configChangedCastBar
+configChanged.castbar_show_target = configChangedCastBar
 configChanged.castbar_shield_size = configChangedCastBar
 configChanged.castbar_animate = configChangedCastBar
 configChanged.castbar_animate_change_colour = configChangedCastBar
@@ -714,8 +716,11 @@ local function configChangedClassPowersColour()
     if not core.ClassPowers then return end
 
     local class = select(2,UnitClass('player'))
-    if core.profile['classpowers_colour_'..strlower(class)] then
-        core.ClassPowers.colours[class] =  core.profile['classpowers_colour_'..strlower(class)]
+    if class then
+        local key = 'classpowers_colour_'..strlower(class)
+        if core.profile[key] then
+            core.ClassPowers.colours[class] = core.profile[key]
+        end
     end
 
     core.ClassPowers.colours.overflow = core.profile.classpowers_colour_overflow
@@ -767,6 +772,16 @@ function configChanged.ignore_uiscale(v)
 end
 
 local function ClickthroughUpdate()
+    if C_NamePlateManager and C_NamePlateManager.SetNamePlateHitTestInsets and Enum and Enum.NamePlateType then
+        if Enum.NamePlateType.Friendly then
+            local f_inset = core.profile.clickthrough_friend and 10000 or 0
+            C_NamePlateManager.SetNamePlateHitTestInsets(Enum.NamePlateType.Friendly, f_inset, f_inset, f_inset, f_inset)
+        end
+        if Enum.NamePlateType.Enemy then
+            local e_inset = core.profile.clickthrough_enemy and 10000 or 0
+            C_NamePlateManager.SetNamePlateHitTestInsets(Enum.NamePlateType.Enemy, e_inset, e_inset, e_inset, e_inset)
+        end
+    end
     if C_NamePlate.SetNamePlateSelfClickThrough then
         C_NamePlate.SetNamePlateSelfClickThrough(core.profile.clickthrough_self)
     end

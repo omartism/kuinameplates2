@@ -639,6 +639,7 @@ function castbars:Initialise()
     local castbar_personal = self:CreateCheckBox('castbar_showpersonal')
     local castbar_icon = self:CreateCheckBox('castbar_icon')
     local castbar_name = self:CreateCheckBox('castbar_name')
+    local castbar_show_target = self:CreateCheckBox('castbar_show_target')
     local castbar_shield = self:CreateCheckBox('castbar_shield')
     local castbar_all = self:CreateCheckBox('castbar_showall')
     local castbar_friend = self:CreateCheckBox('castbar_showfriend',true)
@@ -660,7 +661,8 @@ function castbars:Initialise()
 
     castbar_enable:SetPoint('TOPLEFT',10,-10)
     castbar_name:SetPoint('TOPLEFT',castbar_enable,'BOTTOMLEFT')
-    castbar_shield:SetPoint('TOPLEFT',castbar_name,'BOTTOMLEFT')
+    castbar_show_target:SetPoint('TOPLEFT',castbar_name,'BOTTOMLEFT')
+    castbar_shield:SetPoint('TOPLEFT',castbar_show_target,'BOTTOMLEFT')
 
     castbar_icon:SetPoint('TOPLEFT',castbar_shield,'BOTTOMLEFT',0,0)
 
@@ -701,6 +703,7 @@ function castbars:Initialise()
     end
     castbar_name.enabled = castbar_colour.enabled
     castbar_shield.enabled = castbar_colour.enabled
+    castbar_show_target.enabled = castbar_colour.enabled
     castbar_all.enabled = castbar_colour.enabled
     castbar_height.enabled = function(p) return p.castbar_enable and not p.castbar_detach end
     castbar_friend.enabled = function(p) return p.castbar_enable and p.castbar_showall end
@@ -796,7 +799,7 @@ function classpowers:Initialise()
 
     function classpowers_colour:Get()
         -- get colour from current class
-        local class = select(2,UnitClass('player'))
+        local class = select(2,UnitClass('player')) or 'WARRIOR'
         self.env = 'classpowers_colour_'..strlower(class)
 
         if opt.profile[self.env] then
@@ -832,7 +835,7 @@ function classpowers:Initialise()
 
     local function classpowers_colour_enabled(p)
         if classpowers_enabled(p) then
-            local class = select(2,UnitClass('player'))
+            local class = select(2,UnitClass('player')) or 'WARRIOR'
             local env = 'classpowers_colour_'..strlower(class)
             if opt.profile[env] then return true end
         end

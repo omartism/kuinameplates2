@@ -34,9 +34,13 @@ function layout:ClassificationChanged(f)
 end
 -- events ######################################################################
 function layout:UNIT_LEVEL(event,f)
-    local c = GetQuestDifficultyColor(f.state.level <= 0 and 999 or f.state.level)
+    local c = (kui and kui.GetCreatureDifficultyColor and kui.GetCreatureDifficultyColor(f.state.level, f.unit))
+           or (GetCreatureDifficultyColor and GetCreatureDifficultyColor(f.state.level <= 0 and 999 or f.state.level))
+           or GetQuestDifficultyColor(f.state.level <= 0 and 999 or f.state.level)
     f.LevelText:SetText(f.state.level == -1 and '??' or f.state.level)
-    f.LevelText:SetTextColor(c.r,c.g,c.b)
+    if c and c.r and c.g and c.b then
+        f.LevelText:SetTextColor(c.r,c.g,c.b)
+    end
 end
 -- initialise ##################################################################
 function layout:Initialise()

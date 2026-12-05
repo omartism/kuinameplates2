@@ -9,7 +9,10 @@ function addon.Nameplate.UpdateHealthColour(f,show)
     f = f.parent
 
     local r,g,b
-    local react = UnitReaction(f.unit,'player') or 4
+    local react = UnitReaction(f.unit,'player')
+    -- issecretvalue first: UnitReaction can be secret on 12.x enemies
+    if issecretvalue and issecretvalue(react) then react = nil end
+    react = react or 4
 
     if UnitIsTapDenied(f.unit) then
         r,g,b = unpack(ele.colours.tapped)
@@ -118,9 +121,11 @@ function ele:FactionUpdate(f)
 end
 -- events ######################################################################
 function ele:UNIT_HEALTH(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdateHealth()
 end
 function ele:UNIT_MAXHEALTH(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdateHealth()
 end
 -- register ####################################################################

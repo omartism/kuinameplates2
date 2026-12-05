@@ -5,11 +5,20 @@ local ele = addon:NewElement('PowerBar')
 function addon.Nameplate.UpdatePower(f)
     f = f.parent
     if f.elements.PowerBar then
-        if f.state.power_type then
-            local pmax = UnitPowerMax(f.unit,f.state.power_type) or 1
-            f.PowerBar:SetMinMaxValues(0,pmax)
-            local pcur = UnitPower(f.unit,f.state.power_type) or 0
-            f.PowerBar:SetValue(pcur)
+        if f.state.power_type and not (issecretvalue and issecretvalue(f.state.power_type)) then
+            local pmax = UnitPowerMax(f.unit,f.state.power_type)
+            if issecretvalue and issecretvalue(pmax) then
+                f.PowerBar:SetMinMaxValues(0,pmax)
+                f.PowerBar:SetValue(UnitPower(f.unit,f.state.power_type))
+            else
+                f.PowerBar:SetMinMaxValues(0,pmax or 1)
+                local pcur = UnitPower(f.unit,f.state.power_type)
+                if (issecretvalue and issecretvalue(pcur)) then
+                    f.PowerBar:SetValue(pcur)
+                else
+                    f.PowerBar:SetValue(pcur or 0)
+                end
+            end
         else
             f.PowerBar:SetValue(0)
         end
@@ -19,8 +28,13 @@ function addon.Nameplate.UpdatePowerType(f,on_show)
     f = f.parent
 
     -- get unit's primary power type
+    -- issecretvalue first: UnitPowerType index/name can be secret on enemies
     local power_index,power_name = UnitPowerType(f.unit)
-    local power_max = UnitPowerMax(f.unit,power_index)
+    if issecretvalue and (issecretvalue(power_index) or issecretvalue(power_name)) then
+        power_index = nil
+        power_name = nil
+    end
+    local power_max = power_index and UnitPowerMax(f.unit,power_index) or nil
 
     if not (issecretvalue and issecretvalue(power_max)) and (power_max == nil or power_max == 0) then
         power_index = nil
@@ -54,9 +68,11 @@ function ele:Show(f)
 end
 -- events ######################################################################
 function ele:PowerTypeEvent(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdatePowerType()
 end
 function ele:PowerEvent(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdatePower()
 end
 -- enable/disable per frame ####################################################

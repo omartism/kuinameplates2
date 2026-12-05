@@ -57,12 +57,12 @@ ele.HIDE_SUCCESS=3
 -- cast bar update scripts #####################################################
 local function CastBarUpdate_Cast(self,elap)
     local val = self.parent.CastBar:GetValue()
-    if not val or (issecretvalue and issecretvalue(val)) then return end
+    if (issecretvalue and issecretvalue(val)) or not val then return end
     self.parent.CastBar:SetValue(val+elap)
 end
 local function CastBarUpdate_Channel(self,elap)
     local val = self.parent.CastBar:GetValue()
-    if not val or (issecretvalue and issecretvalue(val)) then return end
+    if (issecretvalue and issecretvalue(val)) or not val then return end
     self.parent.CastBar:SetValue(val-elap)
 end
 -- prototype additions #########################################################
@@ -135,6 +135,17 @@ function addon.Nameplate.CastBarShow(f)
     if f.elements.SpellName then
         f.SpellName:SetText(f.cast_state.name)
     end
+    if f.elements.SpellTarget then
+        local t = f.cast_state.target
+        if issecretvalue and issecretvalue(t) then
+            -- widget-only passing of secret strings is safe (Rule 1)
+            f.SpellTarget:SetText(t)
+        elseif t then
+            f.SpellTarget:SetText(t)
+        else
+            f.SpellTarget:SetText('')
+        end
+    end
 
     if f.elements.SpellIcon then
         f.SpellIcon:SetTexture(f.cast_state.icon)
@@ -196,10 +207,25 @@ function ele:Show(f)
     end
 end
 function ele:Hide(f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:CastBarHide(ele.HIDE_FRAME,true)
+end
+local function GetCastTargetName(unit)
+    -- kui.FOREVER: snapshot the caster's current target; the client exposes
+    -- no true spell-target field via UnitCastingInfo/UnitChannelInfo.
+    if not unit then return nil end
+    local target_token = unit..'target'
+    local exists = UnitExists(target_token)
+    if (issecretvalue and issecretvalue(exists)) or not exists then return nil end
+    local ok, target_name = pcall(UnitName, target_token)
+    if not ok then return nil end
+    if issecretvalue and issecretvalue(target_name) then return target_name end
+    if not target_name or target_name == '' then return nil end
+    return target_name
 end
 -- events ######################################################################
 function ele:CastStart(event,f,unit)
+    if not f or type(f) ~= 'table' or not f.state or not f.cast_state then return end
     local name,text,texture,startTime,endTime,guid,notInterruptible
     local numStages,spellId
     if event == 'UNIT_SPELLCAST_CHANNEL_START' or event == 'UNIT_SPELLCAST_EMPOWER_START' then
@@ -207,7 +233,7 @@ function ele:CastStart(event,f,unit)
     else
         name,text,texture,startTime,endTime,_,guid,notInterruptible,spellId = UnitCastingInfo(unit)
     end
-    if (not name or (issecretvalue and issecretvalue(name))) and spellId and not (issecretvalue and issecretvalue(spellId)) then
+    if ((issecretvalue and issecretvalue(name)) or not name) and not (issecretvalue and issecretvalue(spellId)) and spellId then
         if C_Spell and C_Spell.GetSpellName then
             local ok, sname = pcall(C_Spell.GetSpellName, spellId)
             if ok and sname and not (issecretvalue and issecretvalue(sname)) then
@@ -215,7 +241,7 @@ function ele:CastStart(event,f,unit)
             end
         end
     end
-    if (not texture or (issecretvalue and issecretvalue(texture))) and spellId and not (issecretvalue and issecretvalue(spellId)) then
+    if ((issecretvalue and issecretvalue(texture)) or not texture) and not (issecretvalue and issecretvalue(spellId)) and spellId then
         if C_Spell and C_Spell.GetSpellTexture then
             local ok, tex = pcall(C_Spell.GetSpellTexture, spellId)
             if ok and tex and not (issecretvalue and issecretvalue(tex)) then
@@ -236,7 +262,8 @@ function ele:CastStart(event,f,unit)
     else
         f.cast_state.interruptible = not notInterruptible
     end
-    f.cast_state.num_stages    = numStages and not (issecretvalue and issecretvalue(numStages)) and numStages or nil
+    f.cast_state.target      = GetCastTargetName(unit)
+    f.cast_state.num_stages    = (not (issecretvalue and issecretvalue(numStages)) and numStages) or nil
     f.cast_state.empowered     = event == 'UNIT_SPELLCAST_EMPOWER_START'
     f.cast_state.channel       = event == 'UNIT_SPELLCAST_CHANNEL_START'
 
@@ -251,7 +278,7 @@ function ele:CastStart(event,f,unit)
     f.handler:CastBarShow()
 end
 function ele:CastStop(event,f,_,guid)
-    if not f.state.casting then return end
+    if not f or type(f) ~= 'table' or not f.state or not f.state.casting then return end
     if not (issecretvalue and (issecretvalue(guid) or issecretvalue(f.cast_state.guid))) then
         if guid and f.cast_state.guid and guid ~= f.cast_state.guid then return end
     end
@@ -261,17 +288,19 @@ function ele:CastStop(event,f,_,guid)
         ele.HIDE_STOP)
 end
 function ele:CastInterruptible(_,f)
-    if not f.state.casting then return end
+    if not f or type(f) ~= 'table' or not f.state or not f.state.casting then return end
     f.cast_state.interruptible = true
     f.handler:CastBarShow()
 end
 function ele:CastNotInterruptible(_,f)
-    if not f.state.casting then return end
+    if not f or type(f) ~= 'table' or not f.state or not f.state.casting then return end
     f.cast_state.interruptible = false
     f.handler:CastBarShow()
 end
 function ele:CastUpdate(_,f,unit)
+    if not f or type(f) ~= 'table' or not f.state or not f.cast_state then return end
     f.cast_state.unit = unit
+    f.cast_state.target = GetCastTargetName(unit)
     local startTime,endTime
     if f.cast_state.channel or f.cast_state.empowered then
         _,_,_,startTime,endTime = UnitChannelInfo(unit)
@@ -294,7 +323,8 @@ function ele:CastUpdate(_,f,unit)
     f.handler:CastBarShow()
 end
 function ele:UNIT_SPELLCAST_CHANNEL_STOP(_,f)
-    if not f.state.casting or (not f.cast_state.channel and not f.cast_state.empowered) then return end
+    if not f or type(f) ~= 'table' or not f.state or not f.state.casting then return end
+    if not f.cast_state or (not f.cast_state.channel and not f.cast_state.empowered) then return end
     f.handler:CastBarHide(ele.HIDE_STOP)
 end
 -- enable/disable per frame ####################################################

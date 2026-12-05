@@ -12,7 +12,7 @@ function addon.Nameplate.UpdateClassification(f,on_show)
     local is_boss = (c == 'worldboss')
     if not is_boss and UnitIsBossMob then
         local ok, bm = pcall(UnitIsBossMob, f.unit)
-        if ok and bm then is_boss = true end
+        if ok and not (issecretvalue and issecretvalue(bm)) and bm then is_boss = true end
     end
 
     f.state.minus = c == "minus"
@@ -44,6 +44,7 @@ function ele:Show(f)
 end
 -- events ######################################################################
 function ele:UNIT_CLASSIFICATION_CHANGED(_,f)
+    if not f or type(f) ~= 'table' or not f.handler then return end
     f.handler:UpdateClassification()
 end
 -- register ####################################################################

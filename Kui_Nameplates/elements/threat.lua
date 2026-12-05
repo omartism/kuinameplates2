@@ -18,12 +18,14 @@ ele.colours = {
 }
 -- messages ####################################################################
 function ele:Show(f)
+    if not f or type(f) ~= 'table' or not f.unit then return end
     if not UnitIsPlayer(f.unit) and not UnitPlayerControlled(f.unit) then
         self:UNIT_THREAT_LIST_UPDATE(nil,f,f.unit)
     end
 end
 -- events ######################################################################
 function ele:UNIT_THREAT_LIST_UPDATE(_,f,unit)
+    if not f or type(f) ~= 'table' or not f.state then return end
     if not unit or unit == 'player' or UnitIsUnit('player',unit) then return end
 
     local status = UnitThreatSituation('player',unit)

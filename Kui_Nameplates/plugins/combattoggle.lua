@@ -19,6 +19,15 @@ local mod = addon:NewPlugin('CombatToggle',nil,nil,false)
 local ati_hostile,ati_friendly
 
 -- mod functions ###############################################################
+local function SafeSetCVar(cvar, val)
+    val = (val == 1 or val == '1' or val == true) and '1' or '0'
+    if C_CVar and C_CVar.SetCVar then
+        pcall(C_CVar.SetCVar, cvar, val)
+    elseif SetCVar then
+        pcall(SetCVar, cvar, val)
+    end
+end
+
 -- events ######################################################################
 function mod:PLAYER_REGEN_DISABLED()
     if type(addon.layout.CombatToggle) ~= 'table' then
@@ -29,18 +38,18 @@ function mod:PLAYER_REGEN_DISABLED()
     ati_friendly = addon.layout.CombatToggle.friendly
 
     if ati_hostile and ati_hostile > 1 then
-        SetCVar('nameplateShowEnemies',ati_hostile == 3 and 1 or 0)
+        SafeSetCVar('nameplateShowEnemies',ati_hostile == 3 and 1 or 0)
     end
     if ati_friendly and ati_friendly > 1 then
-        SetCVar('nameplateShowFriends',ati_friendly == 3 and 1 or 0)
+        SafeSetCVar('nameplateShowFriends',ati_friendly == 3 and 1 or 0)
     end
 end
 function mod:PLAYER_REGEN_ENABLED()
     if ati_hostile and ati_hostile > 1 then
-        SetCVar('nameplateShowEnemies',ati_hostile == 2 and 1 or 0)
+        SafeSetCVar('nameplateShowEnemies',ati_hostile == 2 and 1 or 0)
     end
     if ati_friendly and ati_friendly > 1 then
-        SetCVar('nameplateShowFriends',ati_friendly == 2 and 1 or 0)
+        SafeSetCVar('nameplateShowFriends',ati_friendly == 2 and 1 or 0)
     end
 end
 -- register ####################################################################

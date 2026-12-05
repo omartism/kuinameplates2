@@ -65,13 +65,32 @@ local commands = {
     'locale',
     'profile',
     'debug',
+    'auras',
+    'raidicon',
 }
 -- XXX generate doc text (locale, delayed? etc)
 local command_doc = {
     ['help'] = format('This message. Use  %s  for more.',
         C_command('help','command')),
-    ['debug'] = 'Toggle debug output (spams your chat frame)',
-    ['dump'] = 'Output debug information - give this to me if you\'re reporting a problem!',
+    ['debug'] = {
+        'Toggle debug output',
+        format('%sUsage|r  %s',
+            C(2),C_command('debug','[auras|frames|all|ignore]')),
+        format('%sExample|r  %s  Toggle live aura tracing',
+            C(2),C_command('debug','auras')),
+        format('%sExample|r  %s  Toggle all debug output (high spam)',
+            C(2),C_command('debug','all')),
+    },
+    ['auras'] = {
+        'Aura diagnostics and live tracing',
+        format('%sUsage|r  %s',
+            C(2),C_command('auras','[trace|dump]')),
+        format('%sExample|r  %s  Toggle live chat aura tracing',
+            C(2),C_command('auras','trace')),
+        format('%sExample|r  %s  Dump target auras and spellbook state',
+            C(2),C_command('auras','dump')),
+    },
+    ['raidicon'] = 'Dump raid icon state for target (debug)',
     ['config'] = {
         'Open configuration interface, optionally to a named page',
         format('%sUsage|r  %s',
@@ -215,7 +234,11 @@ function command_func.config(...)
 end
 function command_func.debug(arg,...)
     -- luacheck:globals KuiNameplatesPlayerAnchor
-    if arg == 'all' then
+    if arg == 'auras' or arg == 'aura' then
+        knp.debug = true
+        knp.debug_auras = not knp.debug_auras
+        knp:ui_print('Aura debug tracing ' .. (knp.debug_auras and '|cff88ff88enabled|r' or '|cffff8888disabled|r'))
+    elseif arg == 'all' then
         -- enable spam mode; clear all ignores
         knp.debug = true
         knp.debug_messages = true
@@ -264,6 +287,37 @@ function command_func.debug(arg,...)
         knp.debug_callbacks = knp.debug_messages
     end
 end
+function command_func.auras(arg,...)
+    if arg == 'dump' then
+        command_func.dump('auras',...)
+    else
+        command_func.debug('auras',...)
+    end
+end
+function command_func.raidicon()
+    local ele = knp:GetPlugin('RaidIcon')
+    local d = kui:DebugPopup()
+    if not ele or not ele.GetRaidIconDebugDump then
+        d:AddText('RaidIcon plugin unavailable')
+    else
+        local text = ele:GetRaidIconDebugDump('target')
+        -- stash in SavedVariables too: hard to copy from the popup, so
+        -- /reload (or logout) then open WTF/Account/*/SavedVariables/
+        -- Kui_Nameplates_Core.lua and search for raidicon_dump
+        if KuiNameplatesCoreSaved then
+            KuiNameplatesCoreSaved.raidicon_dump = {
+                date = date('%Y-%m-%d %H:%M:%S'),
+                text = text,
+            }
+            knp:ui_print('Dump stashed: /reload, then open '..
+                'WTF/Account/*/SavedVariables/Kui_Nameplates_Core.lua '..
+                'and search for raidicon_dump')
+        end
+        d:AddText(text)
+    end
+    d:Show()
+    d:HighlightText()
+end
 function command_func.trace(command,...)
     --@debug@
     local script_profile = GetCVarBool('scriptProfile')
@@ -287,7 +341,7 @@ function command_func.trace(command,...)
     --@end-debug@
     return
 end
-function command_func.dump()
+function command_func.dump(arg,...)
     local d = kui:DebugPopup()
     local debug = knp.debug and '+debug' or ''
     local custom = IsAddOnLoaded('Kui_Nameplates_Custom') and '+c' or ''
@@ -317,6 +371,15 @@ function command_func.dump()
     d:AddText(config.csv)
     d:AddText(config:GetActiveProfile())
     d:AddText(plugins_str)
+
+    local auras_plugin = knp:GetPlugin('Auras')
+    if auras_plugin and auras_plugin.GetAuraDebugDump and (arg == 'auras' or arg == 'aura' or UnitExists('target')) then
+        local aura_dump = auras_plugin:GetAuraDebugDump('target')
+        if aura_dump then
+            d:AddText('--- Target & Aura Debug Dump ---')
+            d:AddText(aura_dump)
+        end
+    end
 
     d:Show()
     d:HighlightText()

@@ -115,7 +115,7 @@ do
     end
 
     local function SetValueSmooth(self,value)
-        if not self:IsVisible() or (issecretvalue and (issecretvalue(value) or issecretvalue(self:GetValue()))) then
+        if (issecretvalue and (issecretvalue(value) or issecretvalue(self:GetValue()))) or not self:IsVisible() then
             if smoothing[self] then ClearBar(self) end
             self:orig_anim_SetValue(value)
             return
