@@ -2,8 +2,14 @@ name: CI
 
 on:
   push:
+    # Untagged branch pushes always upload as alphas (packager rule).
+    # To ship a beta, tag the beta branch tip, e.g.:
+    #   git tag v1.2.3-beta && git push origin v1.2.3-beta
+    # A plain version tag (v1.2.3) uploads as a full release.
     branches:
       - master
+      - alpha
+      - beta
     tags:
       - "*"
 jobs:
