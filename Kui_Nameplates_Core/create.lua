@@ -724,7 +724,8 @@ do
         if f.IN_NAMEONLY then
             if TITLE_TEXT_PLAYERS and UnitIsPlayer(f.unit) then
                 local pvp_name = UnitPVPName(f.unit)
-                if pvp_name and pvp_name ~= '' then
+                -- Forever (12.x): UnitPVPName can return <secret string>; never compare it (kui.FOREVER)
+                if not (issecretvalue and issecretvalue(pvp_name)) and pvp_name and pvp_name ~= '' then
                     f.state.name = pvp_name
                 else
                     f.state.name = UnitName(f.unit) or ''
@@ -2445,6 +2446,12 @@ do
     end
     function core:NameOnlyUpdateNameText(f)
         if not f.IN_NAMEONLY then return end
+        -- Forever (12.x): name can be <secret string>; widget-only pass, no compare/concat (kui.FOREVER)
+        if issecretvalue and issecretvalue(f.state.name) then
+            f.NameText:SetText(f.state.name)
+            f.NameText:Show()
+            return
+        end
 
         local text
         if NAMEONLY_HEALTH_COLOUR then
@@ -2469,7 +2476,7 @@ do
 
         if LEVEL_NAMEONLY and f.LevelText then
             local lvl_text = f.LevelText:GetText()
-            if lvl_text and lvl_text ~= '' and lvl_text ~= '0' then
+            if not (issecretvalue and issecretvalue(lvl_text)) and lvl_text and lvl_text ~= '' and lvl_text ~= '0' then
                 local r,g,b = f.LevelText:GetTextColor()
                 if r and g and b then
                     text = string.format('|cff%02x%02x%02x',r*255,g*255,b*255)..
